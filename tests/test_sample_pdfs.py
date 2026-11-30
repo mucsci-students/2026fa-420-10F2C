@@ -38,11 +38,13 @@ def text_of(path: Path) -> tuple[int, str]:
     return len(reader.pages), "\n".join(page.extract_text() for page in reader.pages)
 
 
-def test_writes_one_readable_pdf_per_orientation(script, tmp_path):
+def test_writes_one_readable_pdf_per_orientation_and_layout(script, tmp_path):
     written = script.write_samples(tmp_path)
     assert [path.name for path in written] == [
         "schedule-by-room-or-lab.pdf",
         "schedule-by-faculty.pdf",
+        "schedule-by-room-or-lab-calendar.pdf",
+        "schedule-by-faculty-calendar.pdf",
     ]
     for path in written:
         assert path.read_bytes().startswith(b"%PDF-")

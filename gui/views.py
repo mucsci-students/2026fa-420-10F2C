@@ -652,9 +652,10 @@ def schedule_export(request):
 def schedule_export_pdf(request):
     """Download the schedule being viewed as a print-friendly PDF (Sprint 4 Section 5).
 
-    A GET form, since nothing changes. ?schedule=N (1-based) is the schedule
-    and ?what= is one value from the viewer's "What to export" list (see
-    gui/controllers/pdf_export.export_choices). Times follow the viewer's
+    A GET form, since nothing changes. ?schedule=N (1-based) is the schedule,
+    ?what= is one value from the viewer's "What to export" list (see
+    gui/controllers/pdf_export.export_choices) and ?layout= is "calendar" (the
+    default when it is left out) or "table". Times follow the viewer's
     clock choice. Success sends the PDF as a browser download, like the JSON
     and CSV exports. Any problem goes back to the viewer, on the same
     schedule, with a message; nothing in the session changes either way.
@@ -676,12 +677,18 @@ def schedule_export_pdf(request):
         if not form.is_valid():
             raise ControllerError(pdf_export.CHOOSE_EXPORT_MESSAGE)
         orientation, selected = pdf_export.parse_choice(form.cleaned_data["what"])
+        layout = form.cleaned_data["layout"]
         pdf = pdf_export.export_pdf(
             request,
             number - 1,
             orientation,
             selected,
-            partial(render_pdf, time_format=_current_time_format(request)),
+            partial(
+                render_pdf,
+                time_format=_current_time_format(request),
+                layout=layout,
+            ),
+            layout,
         )
     except ControllerError as error:
         messages.error(request, error.message)

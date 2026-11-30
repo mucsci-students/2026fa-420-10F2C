@@ -254,8 +254,11 @@ or sharing. It works for generated and loaded schedules alike, and never reruns 
    - **By faculty**: **All faculty**, or one faculty member.
 
    The list starts on the orientation that matches the view (By faculty in Faculty view, otherwise By room or lab).
-3. Click **Export PDF**. The file downloads as `schedule-<n>-<what>.pdf`, for example
-   `schedule-2-all-rooms-and-labs.pdf`, `schedule-2-lab-linux.pdf` or `schedule-2-faculty-hogg.pdf`.
+3. In **Layout**, choose **Weekly calendar** (the default: each room, lab or faculty member as a Monday-to-Friday
+   grid, like the Schedule Viewer, on its own landscape page) or **Table** (one row per class, every fact in full).
+4. Click **Export PDF**. The file downloads as `schedule-<n>-<what>.pdf`, for example
+   `schedule-2-all-rooms-and-labs.pdf`, `schedule-2-lab-linux.pdf` or `schedule-2-faculty-hogg.pdf`. A weekly
+   calendar ends in `-calendar` (`schedule-2-faculty-hogg-calendar.pdf`), so the two layouts never share a file name.
 
 What is in the PDF:
 
@@ -265,6 +268,11 @@ What is in the PDF:
 | Columns: course, section, faculty, days, time | Columns: course, section, room or lab (with "room" or "lab"), days, time |
 | A last section, **No room assigned**, for meetings with no room or lab (for example online sections) | A last section, **No faculty assigned**, for sections with no faculty member |
 
+- **Weekly calendar layout.** One landscape page per room, lab or faculty member, headed like its table section.
+  Days run across the top and hours down the left, and every page shows the same hours (the whole export's earliest
+  start to latest end), so pages can be compared. Each meeting is a gray block with the course and section, the time,
+  and the faculty member (by room or lab) or the room or lab (by faculty). Classes that overlap sit side by side, the
+  same way the Schedule Viewer places them. Sections that never meet are listed above the grid as "No meeting times".
 - Meetings in the same place at the same time on several days are one row ("Mon, Wed, Fri"). A section with no
   meeting times is still listed, as "No meeting times". A meeting with no room says "No room assigned"; it is never
   given a room.
@@ -272,8 +280,9 @@ What is in the PDF:
   page number. A section that continues onto another page repeats its heading and column headings there.
 - Times use the viewer's clock choice (**24-hour** or **12-hour**), the same way throughout the document.
 - A schedule with no course sections gives a one-page PDF that says so.
-- **Paper:** US Letter (8.5 × 11 in), portrait, 0.75 in margins. Black text with gray rules and light gray heading
-  bands, so it reads the same printed in grayscale.
+- **Paper:** US Letter (8.5 × 11 in), 0.75 in margins: portrait for tables, landscape for weekly calendars. Black
+  text with gray rules, light gray heading bands and light gray calendar blocks, so it reads the same printed in
+  grayscale.
 - **Overwrite protection:** like the JSON and CSV exports, the PDF is a browser download, so the browser chooses
   where it goes and asks before replacing an existing file. The app never writes the PDF to disk itself.
 - **Problems** (no schedules, a schedule that no longer exists, a choice that is not in the schedule, or the PDF
@@ -282,9 +291,11 @@ What is in the PDF:
   not: the configuration, its "no unsaved changes" state and its undo history stay as they were, and JSON and CSV
   export keep working (`tests/test_gui_export_preserves_state.py`).
 
-**Samples:** [by room or lab](docs/samples/schedule-by-room-or-lab.pdf) and
-[by faculty](docs/samples/schedule-by-faculty.pdf), three pages each, made from invented demonstration data (no real
-people, rooms or courses). Recreate them with:
+**Samples:** tables [by room or lab](docs/samples/schedule-by-room-or-lab.pdf) and
+[by faculty](docs/samples/schedule-by-faculty.pdf) (three pages each), and weekly calendars
+[by room or lab](docs/samples/schedule-by-room-or-lab-calendar.pdf) and
+[by faculty](docs/samples/schedule-by-faculty-calendar.pdf) (one page per room, lab or faculty member), all made
+from invented demonstration data (no real people, rooms or courses). Recreate them with:
 
 ```bash
 uv run python scripts/make_sample_pdfs.py
@@ -310,12 +321,14 @@ the script still runs and writes readable multi-page PDFs that list every sectio
 **Limitations**
 
 - One schedule per PDF; exporting the whole set of alternative schedules into one PDF is not supported.
-- The PDF is a table per room, lab or faculty member, not a picture of the weekly calendar.
+- The weekly calendar is Monday to Friday, like the Schedule Viewer. In a block too small for its text (a short
+  class, or several overlapping classes in one day) the text shrinks, and as a last resort the last line is shortened
+  with an ellipsis. The table layout always has every fact in full, so use it when nothing may be left out.
 - A single word too long for its column (an unusually long name with no spaces) is split where the line runs out,
   without a hyphen. No text is lost.
 - The running header at the top of each page is one line; a very long name there is shortened with an ellipsis. The
   full name is always in the title and the section heading.
-- Only US Letter is supported.
+- Only US Letter is supported (portrait for tables, landscape for weekly calendars).
 
 ### Clearing schedules
 
@@ -437,13 +450,14 @@ With no configuration open, the assistant says one must be created or loaded and
 
 **Saving.** "Save my configuration", "Download my config" or "Save as fall.json" (`save_configuration`) shows a file name box and a **Save JSON** button under the reply. The button posts to the Configuration Editor's own Save view (the Editor's Save form has the same optional file name box), so there is one export: the same validation and JSON, delivered as a normal browser download. Your browser decides where the file goes and what happens if a file with that name already exists; the app writes nothing to disk, so it can never overwrite a file. It cannot tell whether the download finished, so the assistant only says a download was requested, never that the file was saved. With no configuration open it explains there is nothing to save and offers Load and New; ask again afterwards.
 
-**Exporting a PDF.** "Export the schedule as a PDF by room", "Print the faculty schedules", "PDF for Hogg" or "PDF of
-lab Roddy 147 from schedule 2" (`export_schedule_pdf`, in `gui/ai/exports.py`) shows an **Export PDF** button under
+**Exporting a PDF.** "Export the schedule as a PDF by room", "Print the faculty schedules", "PDF for Hogg", "Hogg's weekly
+calendar as a PDF" or "PDF of lab Roddy 147 from schedule 2" (`export_schedule_pdf`, in `gui/ai/exports.py`) shows an **Export PDF** button under
 the reply. The button is the Schedule Viewer's own PDF export (see [Exporting a PDF](#exporting-a-pdf)), so the PDF,
 its file name and its checks are exactly the same, and it is a normal browser download: the assistant only says it is
 ready, never that it was saved. It exports the schedule you name, otherwise the one open in the Schedule Viewer,
 otherwise schedule 1 (and says so). A room, lab or faculty member is found the way every other request finds a name
-("room 136", "hogg"); a name that is both a room and a lab is asked about, with a button for each. An unknown name,
+("room 136", "hogg"); a name that is both a room and a lab is asked about, with a button for each. Asking for a
+table, a list or one row per class gives the table layout; otherwise it is the weekly calendar. An unknown name,
 a schedule number that does not exist, or no schedules at all gets a clear reply and no button. Asking never changes
 the schedules or the configuration.
 
@@ -523,7 +537,7 @@ The GUI follows Model–View–Controller. User actions go through a controller;
 | **Controller** | `gui/controllers/` | One module per area: `config_controller.py` (lifecycle), `timeslots.py`, `rooms.py`, `labs.py`, `courses.py`, `faculty.py`, `patterns.py`, `meetings.py`, `settings.py`, `schedule_controller.py` (generate, load, export, clear), `locks.py` (lock and unlock sections), `history_controller.py` (undo, redo), `dependencies.py` (what each record is used by, shared by every delete) and `pdf_export.py` (the PDF export: what can be exported, and building one). `errors.py` defines `ControllerError` / `FieldError`; `uploads.py` reads uploaded files safely. Controllers return plain data and never touch templates or `HttpResponse`. |
 | **View** | `gui/views.py`, `gui/views_*.py` | Thin request handlers: call a controller, then redirect with a message or re-render the form with its errors. `views.py` has the home page, the configuration lifecycle, the generator form and the viewer page; each configuration area has its own `views_<area>.py` (`views_timeslots.py`, `views_rooms.py`, ...). `views_errors.py` renders the error pages. `views_locks.py` (lock, unlock, unlock all), `views_generation.py` (the progress bar's start, status and cancel endpoints), `views_delete.py` and `views_rename.py` (the review-and-confirm pages), `views_history.py` (undo, redo, history) and `views_ai.py` (the chat) follow the same pattern. |
 | | `gui/calendar_layout.py` | The Schedule Viewer's weekly calendar as presentation data (`ScheduleGrid`): where each block sits, how overlapping blocks share a day column, colors, and how times are written. No request handling and no Django imports. |
-| | `gui/schedule_pdf.py` | A schedule export as a print-friendly PDF: `render_pdf(export, schedule_label, time_format)` returns the bytes. US Letter, portrait, grayscale-safe, headings repeated on continuation pages. Presentation only; it writes no files and has no Django imports. Uses ReportLab. |
+| | `gui/schedule_pdf.py` | A schedule export as a print-friendly PDF: `render_pdf(export, schedule_label, time_format, layout)` returns the bytes. Tables (portrait, headings repeated on continuation pages) or weekly calendars (landscape, one page per room, lab or faculty member, placed with `gui/calendar_layout.assign_lanes`), US Letter, grayscale-safe. Presentation only; it writes no files and has no Django imports. Uses ReportLab. |
 | | `gui/templates/gui/` | Pages and shared components (`components/`), including `base.html` (navigation, status, loading banner). |
 | | `gui/forms.py` | Django forms: field types, labels, help text, confirmation checkboxes. |
 | | `gui/static/gui/` | CSS and JavaScript (`loading.js` for busy states, `theme.js` for dark mode, `generation_progress.js` for the live progress bar, `schedule_viewer.js` for the calendar and picker, `history.js` for the undo and redo shortcuts, `chat.js` for the assistant). |
@@ -659,20 +673,29 @@ MVC (above) is one of the patterns used. The others are described here as they a
 - **Problem.** A room/lab export and a faculty export are the same kind of document: a title naming the schedule
   and what is covered, one table per section with headings that repeat when it runs onto another page, a line
   saying so when there is nothing to export, and a header and page number on every page. They differ only in what
-  the document is called, how a section is headed, and which columns its table has. Writing the two as separate
+  the document is called, how a section is headed, which columns its table has, and what a calendar block shows.
+  The weekly calendar layout is the same document again with one step drawn differently: each section is a grid on
+  a landscape page instead of a table. Writing the two as separate
   functions would duplicate the page setup, table styling and pagination rules, and the two would drift apart.
-- **Where.** `gui/schedule_pdf.py` (`ScheduleDocument`, `RoomLabDocument`, `FacultyDocument`, `DOCUMENTS`,
-  `render_pdf`). Tests: `tests/test_schedule_pdf.py`.
+- **Where.** `gui/schedule_pdf.py` (`ScheduleDocument`, `RoomLabDocument`, `FacultyDocument`, `CalendarDocument`,
+  `RoomLabCalendarDocument`, `FacultyCalendarDocument`, `DOCUMENTS`, `CALENDAR_DOCUMENTS`, `render_pdf`). Tests:
+  `tests/test_schedule_pdf.py`.
 - **Participants.**
   - *Abstract class*: `ScheduleDocument`. Its template method is `build()`, which always runs the same steps in the
     same order: `title_block()`, then `empty_block()` or one `section_block(section)` per section, then the page
     setup with `page_furniture()` on every page. Those steps are written once on the base class.
-  - *Primitive operations*: `section_heading(section)` and `columns()`, both abstract, and the `name` attribute.
-    `section_block` calls them to head and fill each table; `title` uses `name`.
+  - *Primitive operations*: `section_heading(section)`, `columns()` and `block_detail(row)`, all abstract, and the
+    `name` attribute. `section_block` calls them to head and fill each section; `title` uses `name`.
+  - *Hook*: `section_block(section)` and `page_size` have a default (a table, portrait) that a subclass may replace.
+    `CalendarDocument` replaces both, drawing each section as a weekly grid on a landscape page; it does not touch
+    `build()`, `title_block()`, `empty_block()` or `page_furniture()`.
   - *Concrete classes*: `RoomLabDocument` heads a section "Room: Roddy 136" or "Lab: Roddy 147" and shows a Faculty
     column; `FacultyDocument` heads it "Faculty: Hogg" and shows a Room or lab column, which reads "No room
-    assigned" when a meeting has none. Neither overrides `build()` or any shared step.
-- **How they interact.** `render_pdf` looks the class up by the export's orientation (`DOCUMENTS`), constructs it
+    assigned" when a meeting has none. Neither overrides `build()` or any shared step. `RoomLabCalendarDocument` and
+    `FacultyCalendarDocument` combine `CalendarDocument` with one of them, so a calendar reuses the orientation's
+    heading and wording.
+- **How they interact.** `render_pdf` looks the class up by the layout and the export's orientation (`DOCUMENTS` or
+  `CALENDAR_DOCUMENTS`), constructs it
   with the export, and calls `build()`. `build()` walks the export's sections and, for each one, asks the subclass
   for the heading and the columns. The subclass never controls the order of the steps or the page layout.
 - **Why it fits.** The algorithm (the document's skeleton) is fixed and the variation is confined to a few steps,

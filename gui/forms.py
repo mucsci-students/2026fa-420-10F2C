@@ -32,6 +32,8 @@ from gui.constants import (
     MAX_FILENAME_LENGTH,
     OPTIMIZER_FLAG_HELP,
     OPTIMIZER_FLAGS_INTRO,
+    PDF_LAYOUT_CALENDAR,
+    PDF_LAYOUT_OPTIONS,
 )
 
 # <input type="time"> submits "HH:MM" (or "HH:MM:SS" if a step is set); a plain
@@ -299,9 +301,25 @@ class SchedulePdfExportForm(forms.Form):
         ),
     )
 
+    layout = forms.ChoiceField(
+        label="Layout",
+        choices=list(PDF_LAYOUT_OPTIONS.items()),
+        initial=PDF_LAYOUT_CALENDAR,
+        required=False,
+        help_text=(
+            "A weekly calendar draws each room, lab or faculty member as a "
+            "Monday-to-Friday grid on its own landscape page. A table lists every "
+            "class in full, one row each."
+        ),
+    )
+
     def __init__(self, *args, choices=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["what"].choices = list(choices)
+
+    def clean_layout(self):
+        """Left out (an older link, the assistant's button) means a weekly calendar."""
+        return self.cleaned_data.get("layout") or PDF_LAYOUT_CALENDAR
 
 
 class ConfigNewForm(ConfirmReplaceMixin, forms.Form):

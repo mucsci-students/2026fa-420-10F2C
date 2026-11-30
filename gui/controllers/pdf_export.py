@@ -53,6 +53,7 @@ from app.schedule_export import (
     export_grouping,
 )
 from app.schedule_view import FACULTY
+from gui.constants import PDF_LAYOUT_CALENDAR, PDF_LAYOUT_TABLE
 from gui.controllers.errors import ControllerError
 from gui.controllers.schedule_controller import get_schedule, schedule_count
 
@@ -101,12 +102,14 @@ def export_pdf(
     orientation: str,
     selected: tuple[str, str] | None,
     render: PdfRenderer,
+    layout: str = PDF_LAYOUT_TABLE,
 ) -> PdfFile:
     """Export schedule ``index`` (0-based) as a PDF.
 
     ``orientation`` is "rooms" (by room or lab) or "faculty". ``selected`` is
     one (kind, name) pair from app.schedule_export.available_groups, such as
     ("faculty", "Hogg") or ("lab", "Linux"), or None for every group.
+    ``layout`` names the layout ``render`` draws, for the file name only.
 
     Raises ControllerError for anything that stops the export (see the module
     docstring). Nothing in the session changes either way.
@@ -130,24 +133,28 @@ def export_pdf(
         raise ControllerError(PDF_FAILED_MESSAGE)
 
     return PdfFile(
-        filename=pdf_filename(index, export),
+        filename=pdf_filename(index, export, layout),
         content=bytes(content),
         title=title,
     )
 
 
-def pdf_filename(index: int, export: ScheduleExport) -> str:
+def pdf_filename(
+    index: int, export: ScheduleExport, layout: str = PDF_LAYOUT_TABLE
+) -> str:
     """schedule-<n>-<what>.pdf, with n as shown to the user (1-based).
 
     <what> is "all-rooms-and-labs", "all-faculty", or the selected group with
     its kind, so a room and a lab with the same name get different files:
-    "room-roddy-147", "lab-linux", "faculty-hogg".
+    "room-roddy-147", "lab-linux", "faculty-hogg". A weekly calendar adds
+    "-calendar", so the two layouts never share a file name.
     """
     if export.selected is None:
         what = f"all-{export.grouping.plural}"
     else:
         what = f"{export.selected.kind}-{export.selected.name}"
-    return f"schedule-{index + 1}-{_slug(what)}.pdf"
+    suffix = "-calendar" if layout == PDF_LAYOUT_CALENDAR else ""
+    return f"schedule-{index + 1}-{_slug(what)}{suffix}.pdf"
 
 
 def _slug(text: str) -> str:

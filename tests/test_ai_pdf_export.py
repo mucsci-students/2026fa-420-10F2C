@@ -70,6 +70,18 @@ SCRIPT = {
     "PDF of schedule 9": [
         ("export_schedule_pdf", {"orientation": "rooms", "schedule": 9})
     ],
+    "Hogg's weekly calendar as a PDF": [
+        (
+            "export_schedule_pdf",
+            {"orientation": "faculty", "name": "Hogg", "layout": "calendar"},
+        )
+    ],
+    "Hogg's classes as a table PDF": [
+        (
+            "export_schedule_pdf",
+            {"orientation": "faculty", "name": "Hogg", "layout": "table"},
+        )
+    ],
 }
 
 
@@ -144,7 +156,11 @@ def ask(client, text, viewed=None):
 
 
 def download(client, action):
-    return client.get(PDF_URL, {"schedule": action["schedule"], "what": action["what"]})
+    """What clicking the button does: chat.js adds ?layout= only when the action has one."""
+    query = {"schedule": action["schedule"], "what": action["what"]}
+    if "layout" in action:
+        query["layout"] = action["layout"]
+    return client.get(PDF_URL, query)
 
 
 def pdf_text(content: bytes) -> str:
@@ -306,7 +322,10 @@ def test_the_button_downloads_the_pdf_that_was_offered(client):
     action = ask(client, "PDF for Dr. Hogg in schedule 2")["action"]
     response = download(client, action)
     assert response["Content-Type"] == "application/pdf"
-    assert 'filename="schedule-2-faculty-hogg.pdf"' in response["Content-Disposition"]
+    assert (
+        'filename="schedule-2-faculty-hogg-calendar.pdf"'
+        in response["Content-Disposition"]
+    )
     text = pdf_text(response.content)
     assert "Schedule 2 of 2" in text and "Faculty: Hogg" in text
     assert "Killen" not in text
@@ -317,6 +336,43 @@ def test_the_lab_button_downloads_the_lab_not_the_room(client):
     response = download(client, ask(client, "PDF for the lab Roddy 147")["action"])
     text = pdf_text(response.content)
     assert "Lab: Roddy 147" in text and "Room: Roddy 147" not in text
+
+
+@pytest.mark.parametrize("text", ["PDF for hogg", "Hogg's weekly calendar as a PDF"])
+def test_a_weekly_calendar_is_the_default(client, text):
+    load(client, "Hogg")
+    body = ask(client, text)
+    # the PDF export's own default, so the button leaves the layout out
+    assert body["action"] == {
+        "kind": "pdf",
+        "schedule": 1,
+        "what": "faculty:faculty:Hogg",
+    }
+    assert "one landscape weekly calendar page per faculty member" in body["reply"]
+
+
+def test_a_table_request_puts_the_layout_in_the_button(client):
+    load(client, "Hogg")
+    body = ask(client, "Hogg's classes as a table PDF")
+    assert body["action"]["layout"] == "table"
+    assert "one table per faculty member" in body["reply"]
+
+
+def test_the_default_button_downloads_a_calendar(client):
+    load(client, "Hogg")
+    response = download(client, ask(client, "PDF for hogg")["action"])
+    assert (
+        'filename="schedule-1-faculty-hogg-calendar.pdf"'
+        in response["Content-Disposition"]
+    )
+    assert "By faculty, weekly calendar" in pdf_text(response.content)
+
+
+def test_the_table_button_downloads_a_table(client):
+    load(client, "Hogg")
+    response = download(client, ask(client, "Hogg's classes as a table PDF")["action"])
+    assert 'filename="schedule-1-faculty-hogg.pdf"' in response["Content-Disposition"]
+    assert "weekly calendar" not in pdf_text(response.content)
 
 
 def test_the_chat_knows_where_the_pdf_export_is(client):
@@ -342,3 +398,4 @@ def test_the_tool_is_registered_and_changes_nothing():
 
 def test_the_capabilities_mention_pdf_export():
     assert "print-friendly PDF" in CAPABILITIES
+    assert "weekly calendars" in CAPABILITIES

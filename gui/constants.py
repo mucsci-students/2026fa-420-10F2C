@@ -27,6 +27,15 @@ TIME_FORMAT_24 = "24h"
 TIME_FORMAT_12 = "12h"
 TIME_FORMAT_OPTIONS = {TIME_FORMAT_24: "24-hour", TIME_FORMAT_12: "12-hour (AM/PM)"}
 
+# How a PDF export lays out each room, lab or faculty member (gui/schedule_pdf.py).
+PDF_LAYOUT_TABLE = "table"
+PDF_LAYOUT_CALENDAR = "calendar"
+# Listed in this order in the viewer; the weekly calendar is the default there.
+PDF_LAYOUT_OPTIONS = {
+    PDF_LAYOUT_CALENDAR: "Weekly calendar (Monday to Friday)",
+    PDF_LAYOUT_TABLE: "Table (one row per class)",
+}
+
 # The file name box beside every Save JSON button (Configuration Editor and AI chat):
 # what the browser may accept and how long a name may be. The controller makes the name safe anyway.
 FILENAME_PATTERN = r"[A-Za-z0-9._ \-]+"

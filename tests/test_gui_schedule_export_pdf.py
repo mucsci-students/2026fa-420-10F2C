@@ -159,7 +159,7 @@ def test_pdf_export_is_disabled_when_there_are_no_schedules(client):
 # ---------------------------------------------------------------------- #
 def test_downloads_every_room_and_lab_as_a_pdf(client):
     load(client, "Hogg", "Hardy")
-    response = export(client, "1", "rooms")
+    response = export(client, "1", "rooms", layout="table")
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
     assert (
@@ -175,7 +175,7 @@ def test_downloads_every_room_and_lab_as_a_pdf(client):
 
 def test_downloads_every_faculty_member_as_a_pdf(client):
     load(client, "Hogg")
-    response = export(client, "1", "faculty")
+    response = export(client, "1", "faculty", layout="table")
     assert response["Content-Type"] == "application/pdf"
     assert 'filename="schedule-1-all-faculty.pdf"' in response["Content-Disposition"]
     text = pdf_text(response.content)
@@ -187,7 +187,7 @@ def test_downloads_every_faculty_member_as_a_pdf(client):
 
 def test_downloads_one_lab_on_its_own(client):
     load(client, "Hogg")
-    response = export(client, "1", "rooms:lab:Roddy 147")
+    response = export(client, "1", "rooms:lab:Roddy 147", layout="table")
     assert 'filename="schedule-1-lab-roddy-147.pdf"' in response["Content-Disposition"]
     text = pdf_text(response.content)
     assert "Lab: Roddy 147" in text and "CMSC 162" in text
@@ -197,7 +197,7 @@ def test_downloads_one_lab_on_its_own(client):
 
 def test_downloads_one_faculty_member_on_their_own(client):
     load(client, "Hogg")
-    response = export(client, "1", "faculty:faculty:Killen")
+    response = export(client, "1", "faculty:faculty:Killen", layout="table")
     assert 'filename="schedule-1-faculty-killen.pdf"' in response["Content-Disposition"]
     text = pdf_text(response.content)
     assert "Faculty: Killen" in text
@@ -224,6 +224,95 @@ def test_a_download_token_is_echoed_for_the_loading_state(client):
     load(client, "Hogg")
     response = export(client, download_token="abc123")
     assert response.cookies["download_token"].value == "abc123"
+
+
+# ---------------------------------------------------------------------- #
+#  Layout: table or weekly calendar
+# ---------------------------------------------------------------------- #
+def test_the_form_offers_a_weekly_calendar_first_and_a_table(client):
+    load(client, "Hogg")
+    html = client.get(VIEWER_URL).content.decode()
+    assert 'name="layout"' in html
+    calendar = (
+        '<option value="calendar" selected>Weekly calendar (Monday to Friday)</option>'
+    )
+    table = '<option value="table">Table (one row per class)</option>'
+    assert calendar in html and table in html
+    assert html.index(calendar) < html.index(table)
+
+
+def test_downloads_every_room_and_lab_as_weekly_calendars(client):
+    load(client, "Hogg")
+    response = export(client, "1", "rooms", layout="calendar")
+    assert response["Content-Type"] == "application/pdf"
+    assert (
+        response["Content-Disposition"]
+        == 'attachment; filename="schedule-1-all-rooms-and-labs-calendar.pdf"'
+    )
+    reader = PdfReader(BytesIO(response.content))
+    assert float(reader.pages[0].mediabox.width) > float(
+        reader.pages[0].mediabox.height
+    )
+    text = pdf_text(response.content)
+    assert "By room or lab, weekly calendar" in text
+    assert "Monday Tuesday Wednesday Thursday Friday" in text
+    assert "Lab: Roddy 147" in text
+
+
+def test_downloads_one_faculty_member_as_a_weekly_calendar(client):
+    load(client, "Hogg")
+    response = export(client, "1", "faculty:faculty:Killen", layout="calendar")
+    assert (
+        'filename="schedule-1-faculty-killen-calendar.pdf"'
+        in response["Content-Disposition"]
+    )
+    assert len(PdfReader(BytesIO(response.content)).pages) == 1
+    assert "CMSC 162 01 13:00\u201314:50 Roddy 147 (lab)" in pdf_text(response.content)
+
+
+@pytest.mark.parametrize("layout", [None, ""])
+def test_no_layout_gives_the_weekly_calendar(client, layout):
+    load(client, "Hogg")
+    extra = {} if layout is None else {"layout": layout}
+    response = export(client, "1", "faculty", **extra)
+    assert (
+        'filename="schedule-1-all-faculty-calendar.pdf"'
+        in response["Content-Disposition"]
+    )
+    reader = PdfReader(BytesIO(response.content))
+    assert float(reader.pages[0].mediabox.width) > float(
+        reader.pages[0].mediabox.height
+    )
+    assert "By faculty, weekly calendar" in pdf_text(response.content)
+
+
+def test_asking_for_a_table_gives_the_table_layout(client):
+    load(client, "Hogg")
+    response = export(client, "1", "faculty", layout="table")
+    assert 'filename="schedule-1-all-faculty.pdf"' in response["Content-Disposition"]
+    reader = PdfReader(BytesIO(response.content))
+    assert float(reader.pages[0].mediabox.width) < float(
+        reader.pages[0].mediabox.height
+    )
+    assert "weekly calendar" not in pdf_text(response.content)
+
+
+def test_an_unknown_layout_goes_back_with_a_message(client):
+    load(client, "Hogg")
+    response = export(client, "1", "rooms", follow=True, layout="poster")
+    assert response.redirect_chain[-1][0].endswith("#export-pdf")
+    assert pdf_export.CHOOSE_EXPORT_MESSAGE in response.content.decode()
+
+
+def test_the_layout_is_part_of_the_file_name():
+    from app.schedule_export import build_export
+
+    export = build_export(schedule(), "rooms", ("lab", "Roddy 147"))
+    assert pdf_export.pdf_filename(1, export) == "schedule-2-lab-roddy-147.pdf"
+    assert (
+        pdf_export.pdf_filename(1, export, "calendar")
+        == "schedule-2-lab-roddy-147-calendar.pdf"
+    )
 
 
 # ---------------------------------------------------------------------- #
