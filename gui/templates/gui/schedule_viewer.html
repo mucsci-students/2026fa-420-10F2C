@@ -197,6 +197,7 @@
     {% endfor %}
     <p class="help">Exports <strong>Schedule {{ current_schedule }} of {{ schedule_count }}</strong>, the one shown above. Use Previous and Next to export a different schedule.</p>
     {% include "gui/components/field.html" with field=pdf_form.what %}
+    {% include "gui/components/field.html" with field=pdf_form.layout %}
     <div class="button-row">
         <button type="submit" class="btn btn-primary">Export PDF</button>
     </div>
@@ -208,7 +209,8 @@
 </div>
 {% endif %}
 <p class="help">
-    One table per room, lab or faculty member, on US Letter paper in portrait. Times use the clock
+    One table or one weekly calendar per room, lab or faculty member, on US Letter paper (portrait for
+    tables, landscape for calendars). Times use the clock
     chosen above ({% if time_format == "12h" %}12-hour{% else %}24-hour{% endif %}). Meetings with no room are listed as
     "No room assigned", never given one. The PDF downloads through your browser like the other exports.
 </p>

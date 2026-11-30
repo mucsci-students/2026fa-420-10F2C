@@ -386,7 +386,8 @@
             var pdfLink = document.createElement("a");
             pdfLink.className = "btn btn-small btn-primary";
             pdfLink.href = pdfUrl + "?schedule=" + encodeURIComponent(String(action.schedule || "")) +
-                "&what=" + encodeURIComponent(String(action.what || ""));
+                "&what=" + encodeURIComponent(String(action.what || "")) +
+                (action.layout ? "&layout=" + encodeURIComponent(String(action.layout)) : "");
             pdfLink.textContent = "Export PDF";
             pdfLink.addEventListener("click", function () {
                 addMessage("notice", "Download requested. Your browser decides where the file goes, and I can't tell whether it finished.");

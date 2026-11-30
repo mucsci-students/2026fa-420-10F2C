@@ -13,6 +13,7 @@ from io import BytesIO
 
 import pytest
 from pypdf import PdfReader
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from app.schedule_export import (
     BY_FACULTY,
@@ -24,13 +25,23 @@ from app.schedule_export import (
 )
 from app.schedule_io import Assignment, MeetingTime
 from app.schedule_view import LAB, NO_FACULTY_LABEL, NO_LOCATION_LABEL
-from gui.constants import TIME_FORMAT_12, TIME_FORMAT_24
+from gui.constants import (
+    PDF_LAYOUT_CALENDAR,
+    PDF_LAYOUT_TABLE,
+    TIME_FORMAT_12,
+    TIME_FORMAT_24,
+)
 from gui.schedule_pdf import (
+    CALENDAR_DOCUMENTS,
     DOCUMENTS,
     PAGE_SIZE,
+    CalendarDocument,
+    FacultyCalendarDocument,
     FacultyDocument,
     RoomLabDocument,
     ScheduleDocument,
+    _hard_break,
+    block_text,
     fit,
     render_pdf,
 )
@@ -326,7 +337,7 @@ def test_the_base_document_is_abstract_and_owns_the_build_steps():
         # subclasses fill in the steps; none of them replaces the skeleton
         for shared in ("build", "title_block", "section_block", "page_furniture"):
             assert shared not in vars(document)
-        for step in ("section_heading", "columns", "name"):
+        for step in ("section_heading", "columns", "block_detail", "name"):
             assert step in vars(document)
 
 
@@ -336,3 +347,182 @@ def test_rendering_does_not_change_the_export_or_the_schedule():
     render_pdf(export, "Schedule 1 of 1")
     assert records == schedule()
     assert export == build_export(schedule(), BY_FACULTY)
+
+
+# ---------------------------------------------------------------------- #
+#  Weekly calendar layout
+# ---------------------------------------------------------------------- #
+def calendar_pdf(orientation, selected=None, records=None, time_format=TIME_FORMAT_24):
+    export = build_export(
+        schedule() if records is None else records, orientation, selected
+    )
+    return render_pdf(export, "Schedule 2 of 5", time_format, PDF_LAYOUT_CALENDAR)
+
+
+@pytest.mark.parametrize("orientation", EXPORT_ORIENTATIONS)
+def test_a_calendar_has_one_landscape_page_per_section(orientation):
+    pdf = calendar_pdf(orientation)
+    reader = PdfReader(BytesIO(pdf))
+    sections = build_export(schedule(), orientation).sections
+    assert len(reader.pages) == len(sections)
+    for page in reader.pages:
+        assert (float(page.mediabox.width), float(page.mediabox.height)) == (
+            792.0,
+            612.0,
+        )
+
+
+def test_a_calendar_names_the_schedule_the_grouping_and_the_layout():
+    each = pages(calendar_pdf(BY_FACULTY))
+    for number, page in enumerate(each, start=1):
+        assert "Schedule 2 of 5 — By faculty, weekly calendar" in page
+        assert "All faculty" in page
+        assert f"Page {number}" in page
+
+
+def test_every_calendar_page_has_the_weekdays_and_the_same_hours():
+    each = pages(calendar_pdf(BY_ROOM_OR_LAB))
+    hours = " ".join(f"{hour:02d}:00" for hour in range(8, 16))
+    for page in each:
+        assert "Monday Tuesday Wednesday Thursday Friday" in page
+        assert hours in page
+
+
+def test_a_room_calendar_block_shows_course_time_and_faculty():
+    each = pages(calendar_pdf(BY_ROOM_OR_LAB))
+    [roddy_136] = [page for page in each if "Room: Roddy 136" in page]
+    assert roddy_136.count("CMSC 140 01 09:00–09:50 Hogg") == 3  # Mon, Wed, Fri
+    [lab] = [page for page in each if "Lab: Roddy 147" in page]
+    assert "CMSC 162 01 13:00–14:50 Killen" in lab
+
+
+def test_a_faculty_calendar_block_shows_course_time_and_room_or_lab():
+    each = pages(calendar_pdf(BY_FACULTY))
+    [killen] = [page for page in each if "Faculty: Killen" in page]
+    assert "CMSC 162 01 10:00–10:50 Roddy 140 (room)" in killen
+    assert "CMSC 162 01 13:00–14:50 Roddy 147 (lab)" in killen
+
+
+def test_a_calendar_labels_missing_rooms_and_lists_sections_that_never_meet():
+    by_faculty = pages(calendar_pdf(BY_FACULTY))
+    [online] = [page for page in by_faculty if "Faculty: Online Person" in page]
+    assert f"{NO_MEETING_TIMES_LABEL}: CMSC 999 01 ({NO_LOCATION_LABEL})" in online
+    assert f"CMSC 390 01 08:00–08:50 {NO_LOCATION_LABEL}" in by_faculty[-1]
+    by_room = pages(calendar_pdf(BY_ROOM_OR_LAB))
+    assert by_room[-1].count(NO_LOCATION_LABEL) == 1  # the heading
+    assert f"{NO_MEETING_TIMES_LABEL}: CMSC 999 01 (Online Person)" in by_room[-1]
+
+
+def test_a_calendar_follows_the_chosen_clock():
+    twelve = text(calendar_pdf(BY_FACULTY, time_format=TIME_FORMAT_12))
+    assert "8 AM 9 AM 10 AM 11 AM 12 PM 1 PM 2 PM 3 PM" in twelve
+    assert "1:00–2:50 PM" in twelve
+    assert "13:00" not in twelve
+
+
+def test_overlapping_classes_are_all_drawn():
+    overlapping = [
+        Assignment(
+            f"CMSC {number}.01",
+            "Hogg",
+            "Roddy 136",
+            None,
+            (MeetingTime("MON", start, end, 50),),
+        )
+        for number, start, end in [
+            (140, "09:00", "09:50"),
+            (141, "09:20", "10:10"),
+            (142, "09:40", "10:30"),
+        ]
+    ]
+    [page] = pages(calendar_pdf(BY_FACULTY, records=overlapping))
+    for number in (140, 141, 142):
+        assert f"CMSC {number}" in page
+    calendar = FacultyCalendarDocument(build_export(overlapping, BY_FACULTY), "x")
+    assert isinstance(calendar, DOCUMENTS[BY_FACULTY])
+    placed = calendar.placed_blocks(calendar.export.sections[0])
+    assert sorted((block.lane, block.lane_count) for block in placed) == [
+        (0, 3),
+        (1, 3),
+        (2, 3),
+    ]
+
+
+def test_long_names_in_a_calendar_shrink_or_wrap_inside_their_block():
+    pdf = calendar_pdf(BY_FACULTY, records=long_schedule())
+    found = squeezed(text(pdf))
+    # the full name is always in the section heading
+    assert squeezed(f"Faculty: {LONG_FACULTY}") in found
+    assert squeezed("Caputo Hall Interdisciplinary") in found
+
+
+@pytest.mark.parametrize("orientation", EXPORT_ORIENTATIONS)
+def test_an_empty_schedule_gives_a_one_page_calendar_that_says_so(orientation):
+    pdf = calendar_pdf(orientation, records=[])
+    assert len(pages(pdf)) == 1
+    assert EMPTY_EXPORT_LABEL in text(pdf)
+    assert "Monday" not in text(pdf)
+
+
+def test_an_unknown_layout_is_refused():
+    with pytest.raises(ValueError, match="Unknown PDF layout 'poster'"):
+        render_pdf(build_export(schedule(), BY_FACULTY), "x", layout="poster")
+
+
+def test_the_table_layout_is_the_default():
+    export = build_export(schedule(), BY_FACULTY)
+    assert render_pdf(export, "x") == render_pdf(export, "x", layout=PDF_LAYOUT_TABLE)
+
+
+# ---------------------------------------------------------------------- #
+#  Text inside a calendar block
+# ---------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "value, width",
+    [
+        ("09:00–10:15", 30),
+        ("09:00–10:15", 200),
+        ("Featherstonehaugh", 25),
+        ("", 10),
+    ],
+)
+def test_hard_break_keeps_every_character_and_stays_inside_the_width(value, width):
+    pieces = _hard_break(value, "Helvetica", 7, width)
+    assert "".join(pieces) == value
+    assert all(
+        stringWidth(piece, "Helvetica", 7) <= width or len(piece) == 1
+        for piece in pieces
+    )
+
+
+def test_hard_break_prefers_the_spot_after_the_dash():
+    assert _hard_break("09:00–10:15", "Helvetica", 7, 30) == [
+        "09:00–",
+        "10:15",
+    ]
+
+
+def test_block_text_uses_the_largest_size_that_fits():
+    size, lines = block_text(["CMSC 140 01", "09:00–09:50", "Hogg"], 120, 60)
+    assert size == 8
+    assert [line for _font, line in lines] == ["CMSC 140 01", "09:00–09:50", "Hogg"]
+    assert lines[0][0] == "Helvetica-Bold"
+
+
+def test_block_text_too_long_for_a_tiny_block_ends_in_an_ellipsis():
+    size, lines = block_text(["CMSC 140 01", "09:00–09:15", LONG_FACULTY], 60, 14)
+    assert size == 5.5
+    assert len(lines) == 2
+    assert lines[-1][1].endswith("…")
+    for font, line in lines:
+        assert stringWidth(line, font, size) <= 60
+
+
+def test_the_calendar_documents_change_one_step_of_the_template():
+    assert set(CALENDAR_DOCUMENTS) == set(EXPORT_ORIENTATIONS)
+    assert "section_block" in vars(CalendarDocument)
+    for document in CALENDAR_DOCUMENTS.values():
+        assert issubclass(document, CalendarDocument)
+        assert not inspect.isabstract(document)
+        for shared in ("build", "title_block", "page_furniture"):
+            assert shared not in vars(document) and shared not in vars(CalendarDocument)

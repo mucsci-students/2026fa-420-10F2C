@@ -34,6 +34,7 @@ from app.schedule_export import (
 from app.schedule_view import LAB, ROOM
 from gui.ai.base import AiTool, Outcome, find_name, not_found
 from gui.ai.locks import VIEWED_SCHEDULE_ATTR
+from gui.constants import PDF_LAYOUT_CALENDAR
 from gui.controllers import pdf_export, schedule_controller
 from gui.controllers.errors import ControllerError
 
@@ -86,6 +87,13 @@ class ExportSchedulePdfArgs(BaseModel):
         default=None,
         description='"room" or "lab", only when the user said which (with orientation "rooms").',
     )
+    layout: Literal["calendar", "table"] = Field(
+        default="calendar",
+        description=(
+            '"table" when the user asks for a table, a list or one row per class; otherwise '
+            '"calendar" (a weekly grid like the Schedule Viewer, the default).'
+        ),
+    )
 
 
 def export_schedule_pdf(request, args: ExportSchedulePdfArgs) -> Outcome:
@@ -134,15 +142,23 @@ def export_schedule_pdf(request, args: ExportSchedulePdfArgs) -> Outcome:
             return Outcome(error.message)
         what = _describe(group)
 
+    each = "room or lab" if args.orientation == BY_ROOM_OR_LAB else "faculty member"
+    shape = (
+        f"one landscape weekly calendar page per {each}"
+        if args.layout == PDF_LAYOUT_CALENDAR
+        else f"one table per {each}"
+    )
+    action = {
+        "kind": "pdf",
+        "schedule": number,
+        "what": pdf_export.choice_value(args.orientation, group),
+    }
+    if args.layout != PDF_LAYOUT_CALENDAR:  # the PDF export's default
+        action["layout"] = args.layout
     return Outcome(
-        f"Ready to export {which}, {what}, as a PDF (US Letter, one table per "
-        f"{'room or lab' if args.orientation == BY_ROOM_OR_LAB else 'faculty member'}). "
+        f"Ready to export {which}, {what}, as a PDF (US Letter, {shape}). "
         f"Click Export PDF to download it. {DOWNLOAD_NOTE}",
-        action={
-            "kind": "pdf",
-            "schedule": number,
-            "what": pdf_export.choice_value(args.orientation, group),
-        },
+        action=action,
     )
 
 
@@ -182,7 +198,8 @@ EXPORT_TOOLS: tuple[AiTool, ...] = (
     AiTool(
         "export_schedule_pdf",
         "Offer to download a schedule as a print-friendly PDF, organised by room and lab or by faculty, for "
-        "every room/lab or faculty member or for just one. Use for PDF, print or printable-schedule requests. "
+        "every room/lab or faculty member or for just one, as tables or as weekly calendars. Use for PDF, "
+        "print, printable-schedule or printable-calendar requests. "
         "It only shows an Export PDF button: never say the PDF was downloaded or saved.",
         ExportSchedulePdfArgs,
         export_schedule_pdf,

@@ -3,8 +3,9 @@ Write the sample PDF exports in docs/samples/ (Sprint 4 Sections 7 and 8).
 
     uv run python scripts/make_sample_pdfs.py
 
-Makes one PDF per export orientation from invented demonstration data (no real
-people, rooms or courses), using the same code the application uses:
+Makes one PDF per export orientation and layout (table and weekly calendar)
+from invented demonstration data (no real people, rooms or courses), using the
+same code the application uses:
 app.schedule_export.build_export arranges the schedule and
 gui.schedule_pdf.render_pdf draws it. The data is chosen to exercise the print
 layout on purpose:
@@ -31,15 +32,19 @@ if str(ROOT) not in sys.path:
 
 from app.schedule_export import BY_FACULTY, BY_ROOM_OR_LAB, build_export
 from app.schedule_io import Assignment, MeetingTime
+from gui.constants import PDF_LAYOUT_CALENDAR, PDF_LAYOUT_TABLE
 from gui.schedule_pdf import render_pdf
 
 SAMPLES_DIR = ROOT / "docs" / "samples"
 SCHEDULE_LABEL = "Sample schedule 1 of 1"
 
-FILE_NAMES = {
-    BY_ROOM_OR_LAB: "schedule-by-room-or-lab.pdf",
-    BY_FACULTY: "schedule-by-faculty.pdf",
-}
+# (orientation, layout, file name), in the order they are written.
+SAMPLES = [
+    (BY_ROOM_OR_LAB, PDF_LAYOUT_TABLE, "schedule-by-room-or-lab.pdf"),
+    (BY_FACULTY, PDF_LAYOUT_TABLE, "schedule-by-faculty.pdf"),
+    (BY_ROOM_OR_LAB, PDF_LAYOUT_CALENDAR, "schedule-by-room-or-lab-calendar.pdf"),
+    (BY_FACULTY, PDF_LAYOUT_CALENDAR, "schedule-by-faculty-calendar.pdf"),
+]
 
 LONG_FACULTY = "Dr. Alexandra Montgomery-Okonkwo-Vasquez, Visiting Professor"
 LONG_ROOM = "Thornton Interdisciplinary Learning Commons, Room 310 (West Wing)"
@@ -118,14 +123,16 @@ def demo_schedule() -> list[Assignment]:
 
 
 def write_samples(out_dir: Path = SAMPLES_DIR) -> list[Path]:
-    """Write both sample PDFs into `out_dir` and return their paths."""
+    """Write every sample PDF into `out_dir` and return their paths."""
     out_dir.mkdir(parents=True, exist_ok=True)
     schedule = demo_schedule()
     written = []
-    for orientation, name in FILE_NAMES.items():
+    for orientation, layout, name in SAMPLES:
         path = out_dir / name
         path.write_bytes(
-            render_pdf(build_export(schedule, orientation), SCHEDULE_LABEL)
+            render_pdf(
+                build_export(schedule, orientation), SCHEDULE_LABEL, layout=layout
+            )
         )
         written.append(path)
     return written
