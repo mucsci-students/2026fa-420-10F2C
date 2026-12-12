@@ -18,6 +18,9 @@ dependencies = [
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
 
+# Coverage measures the Model (the app.* modules below) and the Controllers
+# (gui.controllers). CI requires at least 90% on the Model and reports the
+# Controllers on their own; see "Running the tests" in the README.
 [tool.coverage.run]
 source = [
     "app.commands.common",
@@ -32,10 +35,8 @@ source = [
     "app.schedule_ops",
     "app.schedule_view",
     "app.session",
+    "gui.controllers",
 ]
-
-[tool.coverage.report]
-fail_under = 80
 
 [tool.ruff]
 target-version = "py314"
