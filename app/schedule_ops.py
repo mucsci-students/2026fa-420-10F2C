@@ -1,34 +1,25 @@
-# ----------------------------------------------------------------------------------------------------------------------- #
-#   app/schedule_ops.py                                                                                                   #
-#                                                                                                                         #
-#   Backbone piece #3: schedule generation (Req #8), inspection (Req #9), and    #
-#   export (Req #10) currently don't exist at all -- every schedule_* function    #
-#   in commands.py is a print("implement...") stub.                              #
-#                                                                                                                         #
-#   Per the library's Python API docs:                                          #
-#       from scheduler import Scheduler, load_config_from_file                    #
-#       scheduler = Scheduler(config)                                            #
-#       for s in scheduler.get_models():   # generator                          #
-#           for course_instance in s:      # s is a list[CourseInstance]         #
-#               ...                                                             #
-#                                                                                 #
-#   CONFIRM before trusting this as-is (all guesses below are grounded in the    #
-#   library's documented project structure -- src/scheduler/writers/{csv,json}   #
-#   _writer.py -- but I could not import the package here to check exact         #
-#   class/function names and constructor signatures):                            #
-#     - Exact export from scheduler.writers (a class you instantiate as a        #
-#       context manager per "CSV output with context manager support", or a      #
-#       plain write_json(path, schedules)/write_csv(path, schedules) function).  #
-#     - Whether Scheduler(config) validates completeness itself, or whether      #
-#       "require a valid complete configuration" (Req #8) means WE should call   #
-#       something like config.model_validate() / a completeness check before     #
-#       constructing Scheduler. Check the constructor's docstring once           #
-#       installed: `uv run python -c "import scheduler; help(scheduler.Scheduler)"`
-#     - The generation-limit field's exact name on CombinedConfig (assumed        #
-#       `config.limit` based on the REST /submit example body in the Sprint 1    #
-#       slides: {"config": {...}, "time_slot_config": {...}, "limit": 10,        #
-#       "optimizer_flags": [...]}).                                              #
-# ----------------------------------------------------------------------------------------------------------------------- #
+"""
+Schedule generation and CLI export through the scheduler library's public API.
+
+Model layer: no Django imports. `generate_schedules()` builds a `Scheduler`
+from the configuration, reads schedules from `Scheduler.get_models()` one at a
+time and reports exactly one `GenerationOutcome`. It never changes session
+state; the caller decides what to store (the CLI command in
+app/commands/schedules.py, or the GUI's background job in
+app/generation_job.py).
+
+    result = generate_schedules(config, limit_override=5)
+    if result.outcome == GenerationOutcome.SUCCESS:
+        session.set_schedules(result.schedules)
+
+One-run overrides (the generation limit and the optimizer flags) are applied
+to a copy of the configuration, so the saved configuration never changes.
+`Scheduler(config)` validates the whole configuration itself; the library
+reports an invalid one as a ValueError (pydantic's ValidationError is one).
+
+`export_schedule()` writes JSON or CSV with the library's own `JSONWriter` and
+`CSVWriter` (used by the CLI; the web GUI exports through app/schedule_io.py).
+"""
 
 from __future__ import annotations
 
@@ -47,8 +38,7 @@ DEFAULT_EXPORT_DIR = Path.cwd() / "exports"
 
 
 class GenerationOutcome:
-    """Distinguishes the four cases Req #8 explicitly calls out, instead of
-    letting the shell guess from a generic exception."""
+    """How a generation run ended, so callers never have to guess from an exception."""
 
     SUCCESS = "success"
     NO_FEASIBLE_SCHEDULE = "no_feasible_schedule"
@@ -78,10 +68,11 @@ def generate_schedules(
     should_cancel=None,
     locks=None,
 ) -> GenerationResult:
-    """Runs the scheduler's public API and reports one of the four outcomes
-    Req #8 requires. Does not mutate session state -- the caller (a
-    commands.py function) decides whether/how to store the result, e.g.
-    `session.schedules = result.schedules`."""
+    """Run the scheduler and report exactly one GenerationOutcome.
+
+    `limit_override` and `optimizer_overrides` apply to this run only (see
+    `_run_config`). Does not change session state: the caller decides whether
+    and how to store `result.schedules`."""
 
     # Locked sections (a list of Assignment records, see app/locks.py). Clashes
     # between locks need no solver, so they are caught first.
@@ -96,21 +87,17 @@ def generate_schedules(
             [],
         )
 
-    # "Require a valid complete configuration" -- if construction itself is
-    # what validates completeness, this try/except covers it. If not, add
-    # an explicit completeness check here once you've confirmed the
-    # library's behavior (see module docstring).
-    run_config = config
-    if optimizer_overrides is not None:
-        run_config = deepcopy(config)
-        run_config.optimizer_flags = [
-            OptimizerFlags(flag) for flag in optimizer_overrides
-        ]
+    run_config = _run_config(config, limit_override, optimizer_overrides)
 
+    # Scheduler() validates the whole configuration. The library rejects an
+    # invalid one with a ValueError (pydantic's ValidationError is a ValueError);
+    # anything else at this point is an unexpected failure, not a user mistake.
     try:
         engine = Scheduler(run_config)
-    except Exception as e:  # noqa: BLE001 -- narrow once the real exception type is known
+    except ValueError as e:
         return GenerationResult(GenerationOutcome.INVALID_CONFIG, str(e), [])
+    except Exception as e:  # noqa: BLE001 -- reported to the user, never raised
+        return GenerationResult(GenerationOutcome.RUNTIME_ERROR, str(e), [])
 
     # Turn the locks into extra rules for the solver (app/lock_solver.py).
     if lock_list:
@@ -132,11 +119,8 @@ def generate_schedules(
                 [],
             )
 
-    limit = (
-        limit_override
-        if limit_override is not None
-        else getattr(run_config, "limit", None)
-    )
+    # The solver stops at the copy's own limit, which now holds any override.
+    limit = getattr(run_config, "limit", None)
 
     # The solver yields one schedule at a time, so progress is simply "schedules
     # found so far" out of `limit`. Both hooks are optional:
@@ -208,6 +192,25 @@ def generate_schedules(
         schedules,
         tuple(lock.course for lock in lock_list),
     )
+
+
+def _run_config(config, limit_override, optimizer_overrides):
+    """The configuration this run uses: a copy holding the one-run overrides.
+
+    Without overrides it is `config` itself. With either override it is a deep
+    copy, so the saved configuration (and its saved limit and flags) never
+    changes. The limit has to go into the copy because the library's solver
+    stops at the configuration's own `limit`."""
+    if limit_override is None and optimizer_overrides is None:
+        return config
+    run_config = deepcopy(config)
+    if optimizer_overrides is not None:
+        run_config.optimizer_flags = [
+            OptimizerFlags(flag) for flag in optimizer_overrides
+        ]
+    if limit_override is not None:
+        run_config.limit = limit_override
+    return run_config
 
 
 def _locks_cannot_hold(lock_list) -> str:

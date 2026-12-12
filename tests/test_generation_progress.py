@@ -36,14 +36,21 @@ def wait_for(predicate, timeout=TIMEOUT):
 
 
 def fake_scheduler(count):
-    """A stand-in Scheduler whose solver yields `count` schedules."""
+    """A stand-in Scheduler whose solver yields up to `count` schedules.
+
+    Like the real one, it stops at the configuration's own `limit`: the
+    library's solver loops `range(config.limit)`, so a limit override only
+    works if it reaches the configuration the Scheduler is built from.
+    """
 
     class FakeScheduler:
         def __init__(self, config):
             self.config = config
 
         def get_models(self):
-            for number in range(count):
+            limit = getattr(self.config, "limit", None)
+            total = min(count, limit) if limit else count
+            for number in range(total):
                 yield [f"schedule-{number}"]
 
     return FakeScheduler
@@ -111,6 +118,69 @@ def test_override_beats_the_configured_limit(monkeypatch):
         limit_override=4,
     )
     assert len(result.schedules) == 4
+
+
+def test_a_smaller_override_also_wins(monkeypatch):
+    result = run_ops(
+        monkeypatch,
+        10,
+        config=SimpleNamespace(limit=6, optimizer_flags=[]),
+        limit_override=3,
+    )
+    assert len(result.schedules) == 3
+
+
+def test_overrides_reach_the_solver_on_a_copy_and_leave_the_saved_config_alone(
+    monkeypatch,
+):
+    built = []
+
+    class Recording:
+        def __init__(self, config):
+            built.append(config)
+
+        def get_models(self):
+            yield ["schedule-0"]
+
+    monkeypatch.setattr(schedule_ops, "Scheduler", Recording)
+    saved = SimpleNamespace(limit=2, optimizer_flags=["pack_rooms"])
+
+    schedule_ops.generate_schedules(saved, limit_override=7)
+
+    assert built[0] is not saved
+    assert built[0].limit == 7
+    assert saved.limit == 2 and saved.optimizer_flags == ["pack_rooms"]
+
+
+def test_without_overrides_the_saved_config_is_used_as_is(monkeypatch):
+    built = []
+
+    class Recording:
+        def __init__(self, config):
+            built.append(config)
+
+        def get_models(self):
+            yield ["schedule-0"]
+
+    monkeypatch.setattr(schedule_ops, "Scheduler", Recording)
+    saved = SimpleNamespace(limit=2, optimizer_flags=[])
+
+    schedule_ops.generate_schedules(saved)
+
+    assert built == [saved]
+
+
+def test_an_unexpected_failure_building_the_scheduler_is_a_runtime_error(monkeypatch):
+    class Exploding:
+        def __init__(self, config):
+            raise RuntimeError("z3 could not start")
+
+    monkeypatch.setattr(schedule_ops, "Scheduler", Exploding)
+    result = schedule_ops.generate_schedules(
+        SimpleNamespace(limit=None, optimizer_flags=[])
+    )
+    assert result.outcome == GenerationOutcome.RUNTIME_ERROR
+    assert "z3 could not start" in result.message
 
 
 def test_without_a_limit_it_runs_until_the_solver_runs_out(monkeypatch):
