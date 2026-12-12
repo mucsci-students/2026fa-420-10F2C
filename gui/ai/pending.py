@@ -22,9 +22,9 @@ later.
                                     shared by every kind, so the confirmation flow exists once
     the delete_* and prepare_* tools (the clients) build a command and stage it
 
-Where a command waits: one attribute per kind on the browser's own Session (the "slot"; its name is
-passed in, so each module keeps its own). Staging a command may drop another kind that was waiting
-(`replaces`), so reviewing generation settings drops a described delete.
+Where a command waits: one field per kind of the session's AiState (gui/ai/state.py), named by a
+Slot: "pending_delete" or "generation_plan". Staging a command may drop another kind that was
+waiting (`replaces`), so reviewing generation settings drops a described delete.
 
 The checks in confirm(), in this order. Each failure raises a ControllerError with the command's own
 sentence and changes nothing:
@@ -48,6 +48,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from gui.ai.state import Slot, state_for
 from gui.controllers.errors import ControllerError
 
 
@@ -94,36 +95,37 @@ class PendingAction(ABC):
         return None
 
 
-def current(session, slot: str) -> PendingAction | None:
-    """The command waiting in `slot`, or None."""
-    return getattr(session, slot, None)
+def current(session, slot: Slot) -> PendingAction | None:
+    """The command waiting in `slot` (a field of the session's AiState), or None."""
+    return getattr(state_for(session), slot)
 
 
 def stage(
-    session, slot: str, action: PendingAction, *, replaces: Iterable[str] = ()
+    session, slot: Slot, action: PendingAction, *, replaces: Iterable[Slot] = ()
 ) -> None:
     """Remember `action` as waiting, dropping whatever was waiting in the `replaces` slots."""
     forget(session, *replaces)
-    setattr(session, slot, action)
+    setattr(state_for(session), slot, action)
 
 
-def take(session, slot: str) -> PendingAction | None:
+def take(session, slot: Slot) -> PendingAction | None:
     """Forget the command in `slot` and hand it back (None when nothing was waiting): for cancelling."""
     action = current(session, slot)
     forget(session, slot)
     return action
 
 
-def forget(session, *slots: str) -> None:
+def forget(session, *slots: Slot) -> None:
     """Empty these slots: whatever was waiting there can no longer be confirmed."""
+    state = state_for(session)
     for slot in slots:
-        setattr(session, slot, None)
+        setattr(state, slot, None)
 
 
 def confirm(
     request,
     session,
-    slot: str,
+    slot: Slot,
     *,
     now: Callable[[], float],
     nothing_waiting: str,

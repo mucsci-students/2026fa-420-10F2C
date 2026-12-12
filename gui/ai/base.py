@@ -28,7 +28,6 @@ from gui.controllers.errors import ControllerError
 
 NO_CONFIG_MESSAGE = "There is no configuration yet. Load or create one first in the Configuration Editor."
 WEEKDAYS = tuple(DAY_NAMES)
-WAITING_ATTR = "ai_waiting_request"  # where an unfinished request waits, on the browser's own Session
 # Drawn by the chat when there is nothing open: the Configuration Editor's Load Configuration and New forms.
 LOAD_OR_NEW_ACTION = {"kind": "configuration"}
 

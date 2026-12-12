@@ -34,6 +34,7 @@ from dataclasses import dataclass, field, replace
 from gui.ai import chats
 from gui.ai.locks import finish_generation_request
 from gui.ai.runner import LangChainRunner, NotConfigured, Runner
+from gui.ai.state import state_for
 from gui.ai.tools import ToolBox, ToolResult
 from gui.session_store import get_session
 
@@ -73,7 +74,6 @@ _NEGATION = re.compile(
 HISTORY_ENV = "AI_HISTORY_MESSAGES"
 DEFAULT_HISTORY = 6
 MAX_HISTORY = 20
-HISTORY_ATTR = "ai_history"
 HISTORY_TEXT_LIMIT = 1500
 
 _BUSY: set[int] = set()
@@ -191,13 +191,14 @@ def _compose(results: list[ToolResult], model_text: str = "") -> Reply:
 def _remember(request, text: str, reply: Reply, limit: int) -> None:
     """Keep the last few chat messages for this browser, so the next request can build on them."""
     session = get_session(request)
+    state = state_for(session)
     if limit <= 0:
-        setattr(session, HISTORY_ATTR, [])
+        state.history = []
         return
-    kept = list(getattr(session, HISTORY_ATTR, None) or [])
+    kept = list(state.history)
     kept.append({"role": "user", "content": text})
     kept.append({"role": "assistant", "content": reply.message[:HISTORY_TEXT_LIMIT]})
-    setattr(session, HISTORY_ATTR, kept[-limit:])
+    state.history = kept[-limit:]
 
 
 def is_busy(request) -> bool:
@@ -240,11 +241,7 @@ def handle_request(request, text: str) -> Reply:
 
 def _run(request, text: str) -> Reply:
     limit = history_limit()
-    earlier = (
-        (list(getattr(get_session(request), HISTORY_ATTR, None) or []))[-limit:]
-        if limit
-        else []
-    )
+    earlier = list(state_for(get_session(request)).history)[-limit:] if limit else []
     toolbox = ToolBox(request, history=earlier)
     try:
         runner = get_runner()

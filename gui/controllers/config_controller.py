@@ -172,6 +172,11 @@ def request_new_configuration(request) -> NewRequest:
     )
 
 
+def forget_new_warning(session) -> None:
+    """Close the "start a new configuration?" warning, if one is open (nothing is discarded)."""
+    setattr(session, PENDING_NEW_ATTR, None)
+
+
 def confirm_new_configuration(request, token: str) -> None:
     """Discard and Continue: start the new configuration the user was warned about."""
     session = get_session(request)

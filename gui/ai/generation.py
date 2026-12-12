@@ -53,7 +53,6 @@ from gui.ai import diagnose, pending
 from gui.ai.base import (
     LOAD_OR_NEW_ACTION,
     UNDO_CHIP,
-    WAITING_ATTR,
     AiTool,
     NoArgs,
     Outcome,
@@ -61,8 +60,9 @@ from gui.ai.base import (
     _plural,
     find_name,
 )
-from gui.ai.changes import _PENDING_ATTR as DELETE_SLOT
+from gui.ai.changes import DELETE_SLOT
 from gui.ai.pending import PendingAction
+from gui.ai.state import forget_waiting
 from gui.ai.undo import recent_changes
 from gui.controllers import config_controller, schedule_controller, settings
 from gui.controllers.errors import ControllerError
@@ -74,7 +74,7 @@ WAIT_ENV = (
 )
 DEFAULT_WAIT_SECONDS = 600
 MAX_WAIT_SECONDS = 3600
-_PLAN_ATTR = "ai_generation_plan"  # where the reviewed settings wait, on the browser's own Session
+PLAN_SLOT = "generation_plan"  # where the reviewed settings wait (gui/ai/state.py)
 
 GO_AHEAD = "Go ahead and generate"
 CANCEL = "Cancel"
@@ -260,7 +260,7 @@ def _require_valid(request, refusal: str) -> None:
 
 def _fresh_plan(session) -> PendingGeneration | None:
     """The reviewed settings, if they are still current: the same configuration, unchanged, recent."""
-    plan = pending.current(session, _PLAN_ATTR)
+    plan = pending.current(session, PLAN_SLOT)
     if (
         not isinstance(plan, PendingGeneration)
         or plan.config is not session.config
@@ -282,17 +282,6 @@ def _refuse_if_it_would_discard(request, doing: str, where: str) -> None:
             f"{doing} would discard {lost}, so I did not do it. Use {where} in the Configuration Editor "
             "instead: it asks you first."
         )
-
-
-def _forget_waiting(session) -> None:
-    """A different configuration (or chat) is now open: nothing described for the old one may be confirmed."""
-    pending.forget(
-        session,
-        _PLAN_ATTR,
-        DELETE_SLOT,
-        config_controller.PENDING_NEW_ATTR,
-        WAITING_ATTR,
-    )
 
 
 def _no_configuration(request, wanted: str) -> Outcome:
@@ -347,7 +336,7 @@ def prepare_schedule_generation(request, args: PrepareArgs) -> str:
     # Only one thing waits for a "yes" at a time: reviewing the settings drops a described delete.
     pending.stage(
         session,
-        _PLAN_ATTR,
+        PLAN_SLOT,
         PendingGeneration(
             limit,
             flags,
@@ -415,7 +404,7 @@ def confirm_schedule_generation(request, args: NoArgs) -> str:
             "and I will show you the settings."
         )
     return pending.confirm(
-        request, session, _PLAN_ATTR, now=_now, nothing_waiting=nothing_waiting
+        request, session, PLAN_SLOT, now=_now, nothing_waiting=nothing_waiting
     )
 
 
@@ -470,7 +459,7 @@ def _report(request, *, before: int | None, limit: int | None) -> str:
 def cancel_schedule_generation(request, args: NoArgs) -> str:
     """Forget the settings that were shown, or ask a run that is still going to stop."""
     session = get_session(request)
-    plan = pending.take(session, _PLAN_ATTR)
+    plan = pending.take(session, PLAN_SLOT)
     job = getattr(session, "generation_job", None)
     if job is not None and not job.finished:
         job.cancel()
@@ -561,7 +550,7 @@ def load_saved_configuration(request, args: LoadArgs) -> str:
         raise ControllerError(
             f"{error.message} The configuration that was open was not changed."
         ) from error
-    _forget_waiting(session)
+    forget_waiting(session)
     problems = config_controller.validate_configuration(request)
     if problems:
         raise ControllerError(

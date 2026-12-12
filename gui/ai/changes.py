@@ -79,9 +79,7 @@ from gui.controllers.errors import ControllerError
 from gui.session_store import get_session
 
 PENDING_SECONDS = 600  # a described delete stops being confirmable after this long
-_PENDING_ATTR = (
-    "ai_pending"  # where the described delete waits, on the browser's own Session
-)
+DELETE_SLOT = "pending_delete"  # where the described delete waits (gui/ai/state.py)
 UNDO_HINT = "You can undo it from the History page."
 NOTHING_TO_CHANGE = "Tell me what to change, for example a new capacity or name."
 
@@ -1040,7 +1038,7 @@ def _stage(
     session = get_session(request)
     pending.stage(
         session,
-        _PENDING_ATTR,
+        DELETE_SLOT,
         PendingDelete(
             label,
             pending.request_token(request),
@@ -1176,7 +1174,7 @@ def confirm_delete(request, args: NoArgs) -> str:
     return pending.confirm(
         request,
         get_session(request),
-        _PENDING_ATTR,
+        DELETE_SLOT,
         now=_now,
         nothing_waiting=(
             "There is nothing waiting to be deleted. Ask me to delete something first, then confirm."
@@ -1186,7 +1184,7 @@ def confirm_delete(request, args: NoArgs) -> str:
 
 def cancel_delete(request, args: NoArgs) -> str:
     """Forget the delete that was described. Nothing is deleted."""
-    waiting = pending.take(get_session(request), _PENDING_ATTR)
+    waiting = pending.take(get_session(request), DELETE_SLOT)
     if waiting is None:
         return Unchanged("Nothing was waiting to be deleted.")
     label = waiting.label[:1].upper() + waiting.label[1:]

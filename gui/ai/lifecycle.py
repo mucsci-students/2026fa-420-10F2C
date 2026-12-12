@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, Field
 
 from gui.ai.base import LOAD_OR_NEW_ACTION, AiTool, NoArgs, Outcome
-from gui.ai.generation import _forget_waiting
+from gui.ai.state import forget_waiting
 from gui.constants import FILENAME_PATTERN, MAX_FILENAME_LENGTH
 from gui.controllers import config_controller
 from gui.controllers.errors import ControllerError
@@ -88,7 +88,7 @@ def save_configuration(request, args: SaveConfigurationArgs) -> Outcome:
 def create_new_configuration(request, args: NoArgs) -> Outcome:
     outcome = config_controller.request_new_configuration(request)
     if outcome.started:
-        _forget_waiting(get_session(request))
+        forget_waiting(get_session(request))
         return Outcome(NEW_STARTED, ("Validate the configuration", "What can you do?"))
     lost = config_controller.discard_note(outcome.dirty, outcome.schedule_count)
     return Outcome(
@@ -134,7 +134,7 @@ def choose_new_configuration(request, choice: str, token: str) -> Resolution:
             config_controller.confirm_new_configuration(request, token)
         except ControllerError as error:
             return Resolution(False, error.message)
-        _forget_waiting(get_session(request))
+        forget_waiting(get_session(request))
         return Resolution(
             True,
             f"{NEW_STARTED} {config_controller.RESTORE_HINT}",
