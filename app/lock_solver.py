@@ -16,8 +16,10 @@ so the solver only searches for everything else, and every schedule it
 returns keeps the locks. Nothing is generated and thrown away.
 
 This is the ONLY module that reaches into the library's private parts
-(`Scheduler._solver`). If a library update changes them, this is the one file
-to fix, and tests/test_locks_real_solver.py will fail to say so.
+(`Scheduler._solver`): the library has no public way to pin a section's time.
+If a library update changes them, this is the one file to fix, and
+tests/test_locks_real_solver.py will fail to say so. pyproject.toml keeps the
+library below 3.1 so an update can't change them without anyone noticing.
 
 What is here
     plan_locks     work out the rules for a list of locked placements, or say
@@ -32,7 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import z3
 
@@ -43,6 +45,9 @@ from app.schedule_io import (
     clock_minutes,
     to_assignments,
 )
+
+if TYPE_CHECKING:
+    from scheduler import Scheduler
 
 # One meeting as (day 1-5, start in minutes, duration in minutes, is_lab); a
 # placement's meetings are the sorted tuple of them, so order never matters.
@@ -125,7 +130,7 @@ def unkept_locks(schedule: Iterable[Any], locks: Sequence[Assignment]) -> list[s
 # --------------------------------------------------------------------------- #
 
 
-def plan_locks(engine: Any, locks: Sequence[Assignment]) -> LockPlan:
+def plan_locks(engine: Scheduler, locks: Sequence[Assignment]) -> LockPlan:
     """Work out the solver rules for `locks`, using a library `Scheduler`.
 
     A lock with any problem adds no rules at all, so a plan is either usable
@@ -145,7 +150,7 @@ def plan_locks(engine: Any, locks: Sequence[Assignment]) -> LockPlan:
     return LockPlan(tuple(constraints), tuple(problems))
 
 
-def apply_plan(engine: Any, plan: LockPlan) -> None:
+def apply_plan(engine: Scheduler, plan: LockPlan) -> None:
     """Add the plan's rules to the Scheduler, before `get_models()` is called."""
     engine._solver._constraints.extend(plan.constraints)
 
