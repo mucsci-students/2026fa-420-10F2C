@@ -2419,6 +2419,8 @@ html[data-theme="dark"] .list-toolbar input { background: #18181b; color: #f3f4f
     border-color: var(--accent);
 }
 .chat-message--status { color: var(--muted); font-style: italic; border-style: dashed; }
+.chat-progress__text { display: block; }
+.chat-progress__bar { margin-top: 0.4rem; height: 0.9rem; }
 .chat-message--notice { background: var(--warn-soft); border-color: var(--warn); color: var(--warn-text); }
 .chat-message--error { background: var(--danger-soft); border-color: var(--danger); }
 .chat-form {
