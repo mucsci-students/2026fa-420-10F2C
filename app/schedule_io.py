@@ -395,6 +395,12 @@ def _parse_minutes(value: Any, label: str, where: str) -> int:
     )
 
 
+def clock_minutes(value: str) -> int:
+    """Minutes after midnight for a validated 24-hour "HH:MM" time (the format records use)."""
+    hours, minutes = value.split(":", 1)
+    return int(hours) * 60 + int(minutes)
+
+
 def _fmt(minutes: int) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
