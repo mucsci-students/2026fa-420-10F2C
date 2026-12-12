@@ -38,6 +38,7 @@ from typing import Any, cast
 import pytest
 
 from app import commands, crud
+from app.commands.common import VALID_DAYS
 from app.session import Session
 
 _EXAMPLE_CONFIG = "app/examples/config_example.json"
@@ -174,22 +175,22 @@ class TestFacultyCRUDLogic:
     @pytest.fixture(autouse=True)
     def _patch_library_types(self, monkeypatch):
         """Patch scheduler types only for the fake-library test class."""
-        monkeypatch.setattr(commands, "FacultyConfig", FakeFacultyConfig)
+        monkeypatch.setattr(commands.faculty, "FacultyConfig", FakeFacultyConfig)
         monkeypatch.setattr(crud, "ValidationError", FakeValidationError)
 
     # ---------- _prompt_mandatory_days / _prompt_maximum_days ----------
 
     def test_prompt_mandatory_days_blank_returns_none(self, monkeypatch):
         """Verify that prompt mandatory days blank returns none."""
-        times = {d: [{"start": "09:00", "end": "17:00"}] for d in commands._VALID_DAYS}
+        times = {d: [{"start": "09:00", "end": "17:00"}] for d in VALID_DAYS}
         feed_inputs(monkeypatch, [""])
-        assert commands._prompt_mandatory_days(times) is None
+        assert commands.faculty.prompt_mandatory_days(times) is None
 
     def test_prompt_mandatory_days_valid_selection(self, monkeypatch):
         """Verify that prompt mandatory days valid selection."""
-        times = {d: [{"start": "09:00", "end": "17:00"}] for d in commands._VALID_DAYS}
+        times = {d: [{"start": "09:00", "end": "17:00"}] for d in VALID_DAYS}
         feed_inputs(monkeypatch, ["MON, WED"])
-        assert commands._prompt_mandatory_days(times) == ["MON", "WED"]
+        assert commands.faculty.prompt_mandatory_days(times) == ["MON", "WED"]
 
     def test_prompt_mandatory_days_rejects_unavailable_day(self, monkeypatch):
         """Verify that prompt mandatory days rejects unavailable day."""
@@ -198,48 +199,53 @@ class TestFacultyCRUDLogic:
             "WED": [{"start": "09:00", "end": "17:00"}],
         }
         feed_inputs(monkeypatch, ["TUE, WED"])
-        assert commands._prompt_mandatory_days(times) == ["WED"]
+        assert commands.faculty.prompt_mandatory_days(times) == ["WED"]
 
     def test_prompt_mandatory_days_no_available_days_skips_prompt(self, monkeypatch):
         """Verify that prompt mandatory days no available days skips prompt."""
         feed_inputs(monkeypatch, [])
-        assert commands._prompt_mandatory_days({}) is None
+        assert commands.faculty.prompt_mandatory_days({}) is None
 
     def test_prompt_mandatory_days_dedupes_and_uppercases(self, monkeypatch):
         """Verify that prompt mandatory days dedupes and uppercases."""
-        times = {d: [{"start": "09:00", "end": "17:00"}] for d in commands._VALID_DAYS}
+        times = {d: [{"start": "09:00", "end": "17:00"}] for d in VALID_DAYS}
         feed_inputs(monkeypatch, ["mon, MON, Wed"])
-        assert commands._prompt_mandatory_days(times) == ["MON", "WED"]
+        assert commands.faculty.prompt_mandatory_days(times) == ["MON", "WED"]
 
     def test_prompt_maximum_days_blank_returns_none(self, monkeypatch):
         """Verify that prompt maximum days blank returns none."""
         feed_inputs(monkeypatch, [""])
-        assert commands._prompt_maximum_days(mandatory_days=None) is None
+        assert commands.faculty.prompt_maximum_days(mandatory_days=None) is None
 
     def test_prompt_maximum_days_valid_value(self, monkeypatch):
         """Verify that prompt maximum days valid value."""
         feed_inputs(monkeypatch, ["4"])
-        assert commands._prompt_maximum_days(mandatory_days=None) == 4
+        assert commands.faculty.prompt_maximum_days(mandatory_days=None) == 4
 
     def test_prompt_maximum_days_non_numeric_returns_none(self, monkeypatch):
         """Verify that prompt maximum days non numeric returns none."""
         feed_inputs(monkeypatch, ["banana"])
-        assert commands._prompt_maximum_days(mandatory_days=["MON", "WED"]) is None
+        assert (
+            commands.faculty.prompt_maximum_days(mandatory_days=["MON", "WED"]) is None
+        )
 
     def test_prompt_maximum_days_zero_or_negative_returns_none(self, monkeypatch):
         """Verify that prompt maximum days zero or negative returns none."""
         feed_inputs(monkeypatch, ["0"])
-        assert commands._prompt_maximum_days(mandatory_days=None) is None
+        assert commands.faculty.prompt_maximum_days(mandatory_days=None) is None
 
     def test_prompt_maximum_days_bumped_up_to_match_mandatory_count(self, monkeypatch):
         """Verify that prompt maximum days bumped up to match mandatory count."""
         feed_inputs(monkeypatch, ["1"])
-        assert commands._prompt_maximum_days(mandatory_days=["MON", "WED", "FRI"]) == 3
+        assert (
+            commands.faculty.prompt_maximum_days(mandatory_days=["MON", "WED", "FRI"])
+            == 3
+        )
 
     def test_prompt_maximum_days_not_bumped_when_already_sufficient(self, monkeypatch):
         """Verify that prompt maximum days not bumped when already sufficient."""
         feed_inputs(monkeypatch, ["5"])
-        assert commands._prompt_maximum_days(mandatory_days=["MON", "WED"]) == 5
+        assert commands.faculty.prompt_maximum_days(mandatory_days=["MON", "WED"]) == 5
 
     # ---------- add_faculty ----------
 
