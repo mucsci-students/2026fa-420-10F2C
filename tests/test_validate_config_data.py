@@ -1,4 +1,4 @@
-"""Tests for validate_combined_config_data (Sprint 2 Sections 3, 10, 23.1)."""
+"""Tests for validate_config_data (Sprint 2 Sections 3, 10, 23.1)."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from scheduler.config import CombinedConfig, ValidationError
 
-from app.commands.configuration import revalidate, validate_combined_config_data
+from app.commands.configuration import revalidate, validate_config_data
 from app.session import Session
 
 EXAMPLE = "app/examples/config_example.json"
@@ -17,7 +17,7 @@ def example_data() -> dict:
 
 
 def test_valid_data_returns_a_combined_config():
-    result = validate_combined_config_data(example_data())
+    result = validate_config_data(example_data())
     assert isinstance(result, CombinedConfig)
     assert len(result.config.rooms) == 3
 
@@ -26,18 +26,18 @@ def test_schema_invalid_data_is_rejected():
     data = example_data()
     data["config"]["rooms"] = []
     with pytest.raises(ValidationError):
-        validate_combined_config_data(data)
+        validate_config_data(data)
 
 
 def test_missing_sections_are_rejected():
     with pytest.raises(ValidationError):
-        validate_combined_config_data({})
+        validate_config_data({})
 
 
 def test_validation_does_not_modify_the_input():
     data = example_data()
     before = json.dumps(data, sort_keys=True)
-    validate_combined_config_data(data)
+    validate_config_data(data)
     assert json.dumps(data, sort_keys=True) == before
 
 
