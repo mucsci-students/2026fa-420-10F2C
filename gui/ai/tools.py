@@ -660,6 +660,9 @@ def apply_changes(request, args: ApplyChangesArgs) -> str:
             )
         edited = edited or result.changed
         done.append(f"{number}. {result.message}")
+    if history is not None and checkpoint is not None:
+        # One change for the user, so one Undo takes all of it back.
+        history.squash_since(checkpoint, memento, dirty_before, session.config)
     text = "\n".join(
         [f"All {_plural(len(done), 'change')} were applied together:"] + done
     )

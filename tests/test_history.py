@@ -320,3 +320,72 @@ def test_a_real_edit_still_counts():
         label="Add room 'B'",
     )
     assert session.history.undo_label == "Add room 'B'" and session.dirty is True
+
+
+# ---------------------------------------------------------------------- #
+#  Several edits as one change (the assistant's apply_changes)
+# ---------------------------------------------------------------------- #
+def combined(session, *steps):
+    """Do what apply_changes does: checkpoint, run every step, then squash."""
+    history = session.history
+    checkpoint = history.checkpoint()
+    before = history.capture(session.config)
+    dirty_before = session.dirty
+    for label, names in steps:
+        edit(session, label, names)
+    return history.squash_since(checkpoint, before, dirty_before, session.config)
+
+
+def test_a_combined_change_is_one_undo_step():
+    session = FakeSession()
+    edit(session, "earlier", ["A", "E"])
+    combined(
+        session,
+        ("Add room 'B'", ["A", "E", "B"]),
+        ("Add room 'C'", ["A", "E", "B", "C"]),
+    )
+
+    assert (
+        session.history.state()["undo_count"] == 2
+    )  # "earlier" plus one combined entry
+    assert session.history.undo_label == "Add room 'B'; Add room 'C'"
+    session.history.undo(session)
+    assert rooms_of(session) == ["A", "E"]
+    assert session.history.undo_label == "earlier"
+
+
+def test_undoing_a_combined_change_restores_its_version_and_unsaved_flag():
+    session = FakeSession()
+    first = session.history.version
+    combined(session, ("one", ["A", "1"]), ("two", ["A", "1", "2"]))
+    assert session.dirty and session.history.version != first
+
+    session.history.undo(session)
+
+    assert session.history.version == first
+    assert not session.dirty
+
+
+def test_a_combined_change_can_be_redone_in_one_step():
+    session = FakeSession()
+    combined(session, ("one", ["A", "1"]), ("two", ["A", "1", "2"]))
+    session.history.undo(session)
+    session.history.redo(session)
+    assert rooms_of(session) == ["A", "1", "2"]
+    assert not session.history.can_redo
+
+
+def test_a_single_step_is_left_as_it_is():
+    session = FakeSession()
+    entry = combined(session, ("Add room 'B'", ["A", "B"]))
+    assert entry is not None and entry.label == "Add room 'B'"
+    assert session.history.state()["undo_count"] == 1
+
+
+def test_steps_that_cancel_out_leave_nothing_to_undo():
+    session = FakeSession()
+    first = session.history.version
+    entry = combined(session, ("Add room 'B'", ["A", "B"]), ("Remove room 'B'", ["A"]))
+    assert entry is None
+    assert not session.history.can_undo
+    assert session.history.version == first
