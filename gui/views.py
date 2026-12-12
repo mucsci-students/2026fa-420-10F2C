@@ -29,10 +29,9 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from app import schedule_ops
-from app.schedule_view import GROUPINGS, NO_FACULTY_LABEL, NO_LOCATION_LABEL
-from gui.calendar_layout import as_resources, range_text, schedule_grid
+from app.schedule_view import GROUPINGS, NO_FACULTY_LABEL
+from gui.calendar_layout import as_resources, schedule_grid
 from gui.constants import (
-    DAY_NAMES,
     TIME_FORMAT_24,
     TIME_FORMAT_OPTIONS,
     VIEW_COURSES,
@@ -437,28 +436,13 @@ def schedule_clear(request):
     )
 
 
-def _when_text(assignment, time_format):
-    """'Mon 09:00-09:50, Wed 09:00-09:50' for a section, or why it has no times."""
-    if not assignment.meetings:
-        return "No meeting times"
-    return ", ".join(
-        f"{DAY_NAMES.get(meeting.day, meeting.day)[:3]} {range_text(meeting.start, meeting.end, time_format)}"
-        for meeting in assignment.meetings
-    )
-
-
-def _where_text(assignment):
-    parts = [place for place in (assignment.room, assignment.lab) if place]
-    return ", ".join(parts) if parts else NO_LOCATION_LABEL
-
-
 def _lock_row(assignment, state, time_format):
     """One section as the lock tables show it."""
     return {
         "section": assignment.course,
         "faculty": assignment.faculty or NO_FACULTY_LABEL,
-        "location": _where_text(assignment),
-        "when": _when_text(assignment, time_format),
+        "location": lock_controller.where_text(assignment),
+        "when": lock_controller.when_text(assignment, time_format),
         "state": state,
     }
 

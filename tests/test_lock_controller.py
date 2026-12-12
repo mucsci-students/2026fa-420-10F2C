@@ -13,7 +13,9 @@ runs the solver. What is covered:
 import pytest
 
 from app.schedule_io import Assignment, MeetingTime
+from app.schedule_view import NO_LOCATION_LABEL
 from app.session import Session
+from gui.constants import TIME_FORMAT_24
 from gui.controllers import locks as lock_controller
 from gui.controllers import schedule_controller
 from gui.controllers.errors import ControllerError
@@ -284,3 +286,15 @@ def test_a_section_that_is_not_in_the_schedule_locks_nothing_and_says_so(session
     with pytest.raises(ControllerError) as error:
         lock_controller.lock_section(None, 3, "CMSC 141.01")
     assert "Nothing was locked" in error.value.message
+
+
+def test_sections_are_written_the_same_way_on_pages_and_in_the_chat():
+    assert lock_controller.when_text(A2, TIME_FORMAT_24) == "Tue 10:00–10:50"
+    assert lock_controller.where_text(A2) == "Roddy 140"
+    online = Assignment("CMSC 160.01", "Hogg", None, None, ())
+    assert lock_controller.when_text(online, TIME_FORMAT_24) == "No meeting times"
+    assert (
+        lock_controller.when_text(online, TIME_FORMAT_24, none="no meeting times")
+        == "no meeting times"
+    )
+    assert lock_controller.where_text(online) == NO_LOCATION_LABEL
