@@ -1,38 +1,26 @@
-# ----------------------------------------------------------------------------------------------------------------------- #
-#   app/session.py                                                                                                        #
-#                                                                                                                         #
-#   Backbone piece #1: the shell needs ONE object that lives for the whole                                              #
-#   process and holds the in-memory CombinedConfig plus generated schedules.                                             #
-#                                                                                                                         #
-#   Satisfies:                                                                                                          #
-#     Req #3 (persistent session, work with config in memory across actions)                                             #
-#     Req #4 (load/save/inspect/validate; a bad load must not clobber a good                                             #
-#             in-memory config)                                                                                          #
-#     Req #9 (generated schedules available for inspection during the session)                                          #
-#                                                                                                                         #
-#   CONFIRMED from `uv run python -c "import scheduler.config as c; ..."`:                                               #
-#     scheduler.config exports ValidationError -- narrowed the except clauses            #
-#     below to it instead of a bare Exception.                                                                          #
-#                                                                                                                         #
-#   STILL UNCONFIRMED -- new_config()'s seed data below:                                                                 #
-#   `CombinedConfig(config={"rooms": [], ...})` raised 9 pydantic ValidationErrors        #
-#   requiring >=1 room/course/faculty, a time block for every weekday, and               #
-#   >=1 class pattern -- an empty config is not a valid CombinedConfig. The              #
-#   seed values below are my best reconstruction from the JSON shapes seen               #
-#   in the Sprint 1 slides/docs (course_id, credits, room/lab lists, times as             #
-#   {"start","spacing","end"}, meetings as {"day","duration","lab"}, etc.), NOT           #
-#   verified field-by-field against the installed package. Before trusting               #
-#   this, run:                                                                          #
-#                                                                                         #
-#     uv run python -c "                                                                #
-#     from scheduler.config import CombinedConfig                                        #
-#     import json                                                                       #
-#     print(json.dumps(CombinedConfig.model_json_schema(), indent=2))                    #
-#     " | less                                                                           #
-#                                                                                         #
-#   and adjust every dict below to match what the schema actually requires               #
-#   (field names, required-ness, enum values for modality/delivery mode, etc).            #
-# ----------------------------------------------------------------------------------------------------------------------- #
+"""
+The in-memory session: the open configuration, the generated schedules and
+everything that goes with them.
+
+Model layer: no Django imports. The CLI shell keeps one Session for the whole
+run; the web GUI keeps one per browser (gui/session_store.py). Every command,
+controller and AI tool works on a Session instead of doing its own file I/O.
+
+What it holds
+    config          the open CombinedConfig, or None
+    schedules       generated or imported schedules, and the configuration
+                    version they came from (to flag out-of-date results)
+    dirty           unsaved changes since the last load or save
+    history         undo and redo (app/history.py)
+    previous        the configuration that New / Load / Switch replaced, so it
+                    can be brought back
+    saved_configs   configurations opened in this session, by file name
+    locks           section locks for the next generation (app/locks.py)
+
+Loading and saving go through the library (load_config_from_file and the
+CombinedConfig model), so a file is only accepted when the library accepts it,
+and a failed load never replaces the configuration that is already open.
+"""
 
 from __future__ import annotations
 
@@ -49,18 +37,16 @@ from app.locks import LockSet
 
 
 class ConfigError(Exception):
-    """Raised for any problem creating/loading/saving a configuration.
-    The shell should catch this, print e, and keep running -- never let it
-    propagate out of handle_command()."""
+    """Raised for any problem creating, loading or saving a configuration.
+
+    The message is written for the user: the CLI prints it and the GUI shows
+    it, and the configuration that was open stays as it was."""
 
 
-# A minimal-but-valid seed config. Used by Session.new_config() as the
-# starting point a user then edits via CRUD, since CombinedConfig has no
-# concept of an "empty" valid state (see CONFIRM block above).
-#
-# NOTE: field names/shapes here are reconstructed from documented JSON
-# examples, not verified against CombinedConfig.model_json_schema(). Treat
-# every key below as a guess to double-check, not a fact.
+# The smallest valid configuration, used by Session.new_config(). The library
+# requires at least one room, course and faculty member, a time block on every
+# weekday and an enabled class pattern, so a "new" configuration starts with one
+# placeholder of each for the user to edit or replace.
 _MINIMAL_SEED_CONFIG = {
     "rooms": [
         {"name": "Placeholder Room", "capacity": 30, "features": []},
@@ -145,9 +131,8 @@ class PreviousConfig:
 
 
 class Session:
-    """One instance of this lives inside SchedulerShell for the whole run.
-    Every command function should take `session` as its first argument
-    instead of doing its own file I/O."""
+    """One user's working state: the CLI keeps one for the whole run, the web
+    GUI one per browser (see the module docstring)."""
 
     def __init__(self) -> None:
         self.config: CombinedConfig | None = None
@@ -158,13 +143,12 @@ class Session:
         self.config_name: str | None = None
         # Each generated schedule is whatever Scheduler.get_models() yields
         # (a list of CourseInstance, per the library's Python API docs).
-        # Kept as a plain list so "schedule summary/view/clear" (Req #9)
-        # have something to index into.
+        # Kept as a plain list so viewing, exporting and clearing can index into it.
         self.schedules: list = []
         # True whenever the in-memory config has changes not yet written
-        # to disk. Set by commands.py's _apply_edit() wrapper on every
-        # successful add/modify/delete; cleared here on new/load/save so
-        # the shell can warn before exiting or discarding unsaved work.
+        # to disk. Set by app.commands.common.apply_session_edit() on every
+        # successful edit; cleared here on new/load/save, so both interfaces
+        # can warn before discarding unsaved work.
         self.dirty: bool = False
         # True while a schedule generation is running for this session (Section 13).
         self.generating: bool = False
@@ -188,8 +172,8 @@ class Session:
         # Section locks (app/locks.py): placements the next generation must
         # keep. They belong to the session, not to the configuration, so
         # locking never marks the configuration as changed and never enters
-        # the undo history. New and Restore-previous clear them; Load
-        # re-checks them (added in a later piece).
+        # the undo history. New and Restore-previous clear them; Load keeps
+        # them, and the next generation checks that they still fit.
         self.locks = LockSet()
 
     # ---------------------------------------------------------------- #
