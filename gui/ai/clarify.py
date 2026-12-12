@@ -2,7 +2,7 @@
 Asking follow-up questions before a change is made (Sprint 3: AI request clarification).
 
 A request that lacks a value, or names something that matches several items, is NOT run. The tool box
-(gui/ai/tools.py) stops it, stores what the user already said, and the reply asks only for what is still
+(gui/ai/toolbox.py) stops it, stores what the user already said, and the reply asks only for what is still
 missing or unclear. Nothing in the configuration changes while the request waits.
 
     "Add a room named RODDY150"      add_room has no capacity: the request waits, the reply asks for it
@@ -56,7 +56,7 @@ from gui.ai.base import (
     Unchanged,
     _join,
 )
-from gui.ai.changes import PENDING_SECONDS
+from gui.ai.deletes import PENDING_SECONDS
 from gui.ai.state import forget_waiting, state_for
 from gui.controllers.errors import ControllerError
 from gui.session_store import get_session

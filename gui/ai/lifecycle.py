@@ -1,8 +1,8 @@
 """
 The AI tools that save, start and load a configuration as a whole (Sprint 3: configuration saving).
 
-gui/ai/tools.py has the read and add tools, gui/ai/changes.py the update and delete tools and
-gui/ai/generation.py generation. None of the tools here saves, replaces or loads anything behind the
+The configuration tools live in lookups.py, adds.py, updates.py, timing_updates.py and
+deletes.py, and generation in gui/ai/generation.py. None of the tools here saves, replaces or loads anything behind the
 user's back: each one hands the chat an *action* to draw (see Outcome.action in gui/ai/base.py), and
 the user's own click carries it out.
 

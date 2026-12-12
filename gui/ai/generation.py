@@ -60,7 +60,7 @@ from gui.ai.base import (
     _plural,
     find_name,
 )
-from gui.ai.changes import DELETE_SLOT
+from gui.ai.deletes import DELETE_SLOT
 from gui.ai.pending import PendingAction
 from gui.ai.state import forget_waiting
 from gui.ai.undo import recent_changes

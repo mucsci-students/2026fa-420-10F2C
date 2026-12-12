@@ -18,9 +18,9 @@ from pathlib import Path
 import pytest
 
 from gui import session_store
-from gui.ai import changes, chats, generation, pending, service
+from gui.ai import chats, deletes, generation, pending, service
 from gui.ai.state import state_for
-from gui.ai.tools import ToolBox
+from gui.ai.toolbox import ToolBox
 
 ROOT = Path(__file__).resolve().parent.parent
 ASK_URL = "/assistant/ask/"
@@ -189,10 +189,10 @@ def test_a_new_chat_or_switch_forgets_anything_that_was_waiting_for_a_yes(reques
     )  # (preparing drops a waiting delete, so this goes first)
     ToolBox(FakeRequest(request_.session)).call("delete_room", {"name": "Roddy 136"})
     assert pending.current(session(request_), generation.PLAN_SLOT) is not None
-    assert pending.current(session(request_), changes.DELETE_SLOT) is not None
+    assert pending.current(session(request_), deletes.DELETE_SLOT) is not None
     chats.record(session(request_), "user", "x")
     chats.new_chat(session(request_))
-    assert pending.current(session(request_), changes.DELETE_SLOT) is None
+    assert pending.current(session(request_), deletes.DELETE_SLOT) is None
     assert pending.current(session(request_), generation.PLAN_SLOT) is None
     result = ToolBox(FakeRequest(request_.session)).call("confirm_delete")
     assert not result.ok and any(

@@ -29,7 +29,8 @@ from app.session import Session
 from gui import session_store
 from gui.ai import chats, service
 from gui.ai.prompt import BASE_PROMPT, CAPABILITIES
-from gui.ai.tools import TOOLS_BY_NAME, ToolBox
+from gui.ai.toolbox import ToolBox
+from gui.ai.tools import TOOLS_BY_NAME
 from gui.constants import MAX_FILENAME_LENGTH
 from gui.controllers import config_controller as ctrl
 from gui.controllers.errors import ControllerError

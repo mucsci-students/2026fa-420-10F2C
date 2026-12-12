@@ -21,8 +21,9 @@ What these cover, from the Sprint 3 requirements:
 import pytest
 
 from gui import session_store
-from gui.ai import changes
-from gui.ai.tools import TOOLS_BY_NAME, ToolBox
+from gui.ai import deletes
+from gui.ai.toolbox import ToolBox
+from gui.ai.tools import TOOLS_BY_NAME
 from gui.controllers import meetings as meeting_ctrl
 from gui.controllers import patterns as pattern_ctrl
 
@@ -588,7 +589,7 @@ def test_a_delete_is_refused_when_the_configuration_changed_after_it_was_describ
 def test_a_described_delete_expires(box, request_, monkeypatch):
     box.call("delete_lab", {"name": "Mac"})
     monkeypatch.setattr(
-        changes, "_now", lambda: changes.time.monotonic() + changes.PENDING_SECONDS + 5
+        deletes, "_now", lambda: deletes.time.monotonic() + deletes.PENDING_SECONDS + 5
     )
     result = confirm(request_)
     assert not result.ok and "too long ago" in result.message

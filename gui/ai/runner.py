@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from gui.ai.prompt import BASE_PROMPT, tool_overview
-from gui.ai.tools import ToolBox
+from gui.ai.toolbox import ToolBox
 
 DEFAULT_MODEL = "gpt-6-luna"
 TIMEOUT_SECONDS = 60

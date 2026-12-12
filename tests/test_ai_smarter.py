@@ -16,7 +16,8 @@ from gui import session_store
 from gui.ai import diagnose, service, undo
 from gui.ai.base import UNDO_CHIP, find_name, not_found, suggest
 from gui.ai.prompt import BASE_PROMPT, CAPABILITIES
-from gui.ai.tools import TOOLS_BY_NAME, ToolBox
+from gui.ai.toolbox import ToolBox
+from gui.ai.tools import TOOLS_BY_NAME
 from gui.controllers.errors import ControllerError
 
 

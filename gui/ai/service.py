@@ -32,10 +32,11 @@ import threading
 from dataclasses import dataclass, field, replace
 
 from gui.ai import chats
+from gui.ai.base import ToolResult
 from gui.ai.locks import finish_generation_request
 from gui.ai.runner import LangChainRunner, NotConfigured, Runner
 from gui.ai.state import state_for
-from gui.ai.tools import ToolBox, ToolResult
+from gui.ai.toolbox import ToolBox
 from gui.session_store import get_session
 
 logger = logging.getLogger("gui.ai")

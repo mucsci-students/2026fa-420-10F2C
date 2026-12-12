@@ -25,7 +25,9 @@ from pydantic import ValidationError
 
 from gui import session_store
 from gui.ai import chats, clarify, generation, pending, runner, service
-from gui.ai.tools import TOOLS, TOOLS_BY_NAME, AddPlaceArgs, ToolBox
+from gui.ai.adds import AddPlaceArgs
+from gui.ai.toolbox import ToolBox
+from gui.ai.tools import TOOLS, TOOLS_BY_NAME
 from gui.controllers import rooms
 from tests.canonical import canonical
 
