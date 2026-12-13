@@ -14,6 +14,7 @@ import pytest
 
 from gui.ai import changes, generation, pending
 from gui.ai.base import NoArgs
+from gui.ai.clarify import Waiting
 from gui.ai.state import forget_waiting, state_for
 from gui.controllers.errors import ControllerError
 
@@ -122,7 +123,10 @@ def test_forget_empties_every_slot_it_is_given_and_ignores_empty_ones():
     session = SimpleNamespace()
     pending.stage(session, SLOT, Recorder())
     pending.stage(session, OTHER, Recorder())
-    pending.forget(session, SLOT, OTHER, "never_used")
+    pending.forget(session, SLOT, OTHER)
+    assert pending.current(session, SLOT) is None
+    assert pending.current(session, OTHER) is None
+    pending.forget(session, SLOT, OTHER)  # both are empty now: nothing happens
     assert pending.current(session, SLOT) is None
     assert pending.current(session, OTHER) is None
 
@@ -477,7 +481,7 @@ def test_a_fresh_review_is_reused_and_a_stale_one_is_not(config_session):
 def test_a_new_chat_forgets_everything_that_was_waiting(config_session):
     staged_plan(config_session)
     staged_delete(config_session)
-    state_for(config_session).waiting = object()
+    state_for(config_session).waiting = Waiting("add_room", {}, (), 0.0)
     forget_waiting(config_session)
     assert pending.current(config_session, generation.PLAN_SLOT) is None
     assert pending.current(config_session, changes.DELETE_SLOT) is None
