@@ -615,7 +615,29 @@ def test_one_bad_step_rolls_back_the_good_ones(roddy, box):
     assert "The configuration was not changed." in service.compose(box.results).message
 
 
-def test_undo_still_works_after_a_combined_change(roddy, box):
+def test_one_undo_takes_back_a_whole_combined_change(roddy, box):
+    current = session(roddy)
+    before = data(roddy)
+    undo_count = current.history.state()["undo_count"]
+    box.call(
+        "apply_changes",
+        batch(
+            ("add_room", {"name": "RODDY150", "capacity": 35}),
+            ("update_room", {"name": "RODDY140", "capacity": 45}),
+        ),
+    )
+    assert current.history.state()["undo_count"] == undo_count + 1
+    assert "RODDY150" in (current.history.undo_label or "")
+
+    current.history.undo(current)
+
+    assert room(roddy, "RODDY150") is None
+    assert room(roddy, "RODDY140").capacity == 30
+    assert data(roddy) == before
+    assert not current.dirty
+
+
+def test_redo_brings_a_whole_combined_change_back(roddy, box):
     box.call(
         "apply_changes",
         batch(
@@ -625,9 +647,9 @@ def test_undo_still_works_after_a_combined_change(roddy, box):
     )
     current = session(roddy)
     current.history.undo(current)
-    assert room(roddy, "RODDY140").capacity == 30
-    current.history.undo(current)
-    assert room(roddy, "RODDY150") is None
+    current.history.redo(current)
+    assert room(roddy, "RODDY150").capacity == 35
+    assert room(roddy, "RODDY140").capacity == 45
 
 
 def test_a_combined_change_that_changes_nothing_says_so(roddy, box):

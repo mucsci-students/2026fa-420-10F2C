@@ -43,6 +43,12 @@ VERSIONS (used for the "schedules are out of date" notice and for safety)
     edited in another tab) the request is refused instead of undoing the wrong
     thing.
 
+COMBINED CHANGES
+    The assistant can make several edits as one change (apply_changes). It takes
+    a checkpoint() first. If a step fails, rewind_to() forgets the steps that
+    worked. If all of them work, squash_since() replaces them with one entry, so
+    one Undo takes the whole change back.
+
 UNSAVED-CHANGES FLAG
     Each snapshot remembers whether the configuration had unsaved changes at
     that moment, so undoing back to the loaded/saved state clears the
@@ -93,6 +99,11 @@ def _fallback_label(summary: str, area) -> str:
     if summary:
         return summary if len(summary) <= 70 else summary[:67].rstrip() + "..."
     return f"Edit {str(area or 'configuration').replace('_', ' ')}"
+
+
+def _combined_label(labels: list[str]) -> str:
+    """Name several changes made as one, e.g. "Add room 'A'; Change room 'B'"."""
+    return _fallback_label("; ".join(labels), None)
 
 
 class ConfigHistory:
@@ -314,6 +325,41 @@ class ConfigHistory:
         self._redo[:] = redo
         self.version = version
         self._fresh = False
+
+    def squash_since(
+        self,
+        checkpoint: tuple[list[Snapshot], list[Snapshot], int],
+        before: CompositeMemento,
+        dirty_before: bool,
+        after,
+    ) -> Snapshot | None:
+        """Turn every change recorded since checkpoint() into ONE undo step.
+
+        Used when several edits were made as one combined change (the assistant's
+        apply_changes), so a single Undo takes all of them back, just as a failure
+        would have. `before` is a memento of the whole configuration taken at the
+        checkpoint and `after` is the configuration now; the new entry keeps only
+        the parts that really changed, like any other edit. Its label joins the
+        labels of the steps it replaces.
+
+        With fewer than two new entries there is nothing to combine and the
+        history is left as it is. Returns the entry that now stands for the change.
+        """
+        undo, _redo, version = checkpoint
+        earlier = {entry.id for entry in undo}
+        steps = [entry for entry in self._undo if entry.id not in earlier]
+        if len(steps) < 2:
+            return steps[0] if steps else None
+        self._undo[:] = [entry for entry in self._undo if entry.id in earlier]
+        self.version = (
+            version  # the combined entry restores the state before the first step
+        )
+        return self.record(
+            _combined_label([entry.label for entry in steps]),
+            before,
+            dirty_before,
+            after=after,
+        )
 
     # -- lifecycle ------------------------------------------------------ #
     def clear(self) -> None:
