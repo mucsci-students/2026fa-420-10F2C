@@ -25,13 +25,7 @@ import threading
 import time
 import uuid
 
-from gui.ai.generation import _forget_waiting
-
-CHATS_ATTR = "ai_chats"
-ACTIVE_ATTR = "ai_active_chat"
-HISTORY_ATTR = (
-    "ai_history"  # the AI's memory of the ACTIVE chat (see gui/ai/service.py)
-)
+from gui.ai.state import forget_waiting, state_for
 
 MAX_CHATS = 20
 MAX_MESSAGES = 200
@@ -45,11 +39,7 @@ _LOCK = (
 
 
 def _chats(session) -> list[dict]:
-    chats = getattr(session, CHATS_ATTR, None)
-    if chats is None:
-        chats = []
-        setattr(session, CHATS_ATTR, chats)
-    return chats
+    return state_for(session).chats
 
 
 def _make() -> dict:
@@ -69,14 +59,15 @@ def _find(session, chat_id) -> dict | None:
 def active(session) -> dict:
     """The chat new messages go to (a first one is made when there is none yet)."""
     with _LOCK:
-        chat = _find(session, getattr(session, ACTIVE_ATTR, None))
+        chat = _find(session, state_for(session).active_chat)
         if chat is None:
             chats = _chats(session)
             chat = chats[-1] if chats else _make()
             if not chats:
                 chats.append(chat)
-            setattr(session, ACTIVE_ATTR, chat["id"])
-            setattr(session, HISTORY_ATTR, list(chat["history"]))
+            state = state_for(session)
+            state.active_chat = chat["id"]
+            state.history = list(chat["history"])
         return chat
 
 
@@ -117,15 +108,16 @@ def record(
 
 def _save_memory(session) -> None:
     """Park the AI's memory with the chat it belongs to before another chat becomes the active one."""
-    chat = _find(session, getattr(session, ACTIVE_ATTR, None))
+    chat = _find(session, state_for(session).active_chat)
     if chat is not None:
-        chat["history"] = list(getattr(session, HISTORY_ATTR, None) or [])
+        chat["history"] = list(state_for(session).history)
 
 
 def _open(session, chat: dict) -> None:
-    setattr(session, ACTIVE_ATTR, chat["id"])
-    setattr(session, HISTORY_ATTR, list(chat["history"]))
-    _forget_waiting(session)
+    state = state_for(session)
+    state.active_chat = chat["id"]
+    state.history = list(chat["history"])
+    forget_waiting(session)
 
 
 def new_chat(session) -> dict:
@@ -164,7 +156,7 @@ def delete_chat(session, chat_id) -> bool:
         chats = _chats(session)
         chats.remove(chat)
         if was_active:
-            setattr(session, HISTORY_ATTR, [])
+            state_for(session).history = []
             if chats:
                 _open(session, chats[-1])
             else:

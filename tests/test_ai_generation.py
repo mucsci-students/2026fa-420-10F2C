@@ -31,7 +31,7 @@ import pytest
 from app import schedule_ops
 from app.schedule_io import Assignment, MeetingTime
 from gui import session_store
-from gui.ai import changes, generation, service
+from gui.ai import changes, generation, pending, service
 from gui.ai.prompt import BASE_PROMPT, CAPABILITIES
 from gui.ai.tools import TOOLS_BY_NAME, ToolBox
 from gui.controllers import config_controller, rooms, schedule_controller, settings
@@ -571,10 +571,10 @@ def test_cancelling_forgets_the_settings(request_, monkeypatch):
 
 def test_preparing_a_generation_drops_a_delete_that_was_waiting(request_):
     ToolBox(request_).call("delete_room", {"name": "Roddy 136"})
-    assert getattr(session(request_), changes._PENDING_ATTR) is not None
+    assert pending.current(session(request_), changes.DELETE_SLOT) is not None
     ToolBox(later(request_)).call("prepare_schedule_generation")
     assert (
-        getattr(session(request_), changes._PENDING_ATTR) is None
+        pending.current(session(request_), changes.DELETE_SLOT) is None
     )  # only one thing waits for a "yes"
     result = ToolBox(later(request_)).call("confirm_delete")
     assert not result.ok and "nothing waiting to be deleted" in result.message.lower()
@@ -592,7 +592,7 @@ def test_a_delete_described_after_the_review_is_never_mixed_up_with_it(
     result = ToolBox(later(request_)).call("confirm_schedule_generation")
     assert not result.ok and "A delete is waiting" in result.message
     assert (
-        getattr(session(request_), changes._PENDING_ATTR) is not None
+        pending.current(session(request_), changes.DELETE_SLOT) is not None
     )  # the delete was not touched
     assert any(
         room.name == "Roddy 136" for room in session(request_).config.config.rooms

@@ -48,7 +48,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import to_jsonable_python
 
 from gui.ai.base import (
-    WAITING_ATTR,
     AiTool,
     NoArgs,
     Outcome,
@@ -58,7 +57,7 @@ from gui.ai.base import (
     _join,
 )
 from gui.ai.changes import PENDING_SECONDS
-from gui.ai.generation import _forget_waiting
+from gui.ai.state import forget_waiting, state_for
 from gui.controllers.errors import ControllerError
 from gui.session_store import get_session
 
@@ -106,12 +105,12 @@ def _expired(held: Waiting) -> bool:
 
 def current(session) -> Waiting | None:
     """The request that is waiting for details now, or None (nothing waits, or it waited too long)."""
-    held = getattr(session, WAITING_ATTR, None)
+    held = state_for(session).waiting
     return None if held is None or _expired(held) else held
 
 
 def forget(session) -> None:
-    setattr(session, WAITING_ATTR, None)
+    state_for(session).waiting = None
 
 
 def store(
@@ -122,9 +121,9 @@ def store(
     step: int | None = None,
 ) -> Waiting:
     """Keep an unfinished request. It replaces anything else that waits for the user (one at a time)."""
-    _forget_waiting(session)
+    forget_waiting(session)
     held = Waiting(tool, to_jsonable_python(dict(details)), questions, _now(), step)
-    setattr(session, WAITING_ATTR, held)
+    state_for(session).waiting = held
     return held
 
 
@@ -147,7 +146,7 @@ def ask(
 
 def take(session) -> tuple[Waiting | None, bool]:
     """Remove and return the waiting request, and whether it had waited too long."""
-    held = getattr(session, WAITING_ATTR, None)
+    held = state_for(session).waiting
     forget(session)
     return held, held is not None and _expired(held)
 
@@ -366,9 +365,7 @@ def resume(
         )
 
     def keep(message: str) -> ControllerError:
-        setattr(
-            session, WAITING_ATTR, held
-        )  # a refused answer leaves the request waiting
+        state_for(session).waiting = held  # a refused answer leaves the request waiting
         return ControllerError(message)
 
     if not args.details:
@@ -407,16 +404,12 @@ def resume(
     ):  # something is still missing: the tool box stored the request again
         return Outcome(result.message, result.suggestions, questions=result.questions)
     if not result.ok:
-        setattr(
-            session,
-            WAITING_ATTR,
-            Waiting(
-                held.tool,
-                to_jsonable_python(details),
-                held.questions,
-                _now(),
-                held.step,
-            ),
+        state_for(session).waiting = Waiting(
+            held.tool,
+            to_jsonable_python(details),
+            held.questions,
+            _now(),
+            held.step,
         )
         raise ControllerError(
             f'{result.message} The request is still waiting: tell me what to change, or say "cancel".'

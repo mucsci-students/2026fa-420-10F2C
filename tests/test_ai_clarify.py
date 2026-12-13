@@ -24,7 +24,7 @@ import pytest
 from pydantic import ValidationError
 
 from gui import session_store
-from gui.ai import chats, clarify, generation, runner, service
+from gui.ai import chats, clarify, generation, pending, runner, service
 from gui.ai.tools import TOOLS, TOOLS_BY_NAME, AddPlaceArgs, ToolBox
 from gui.controllers import rooms
 from tests.canonical import canonical
@@ -521,9 +521,9 @@ def test_a_question_replaces_a_waiting_delete_review(request_):
 
 def test_a_question_replaces_waiting_generation_settings(request_):
     assert call(request_, "prepare_schedule_generation").ok
-    assert getattr(session(request_), generation._PLAN_ATTR) is not None
+    assert pending.current(session(request_), generation.PLAN_SLOT) is not None
     call(request_, "add_room", {"name": "RODDY150"})
-    assert getattr(session(request_), generation._PLAN_ATTR) is None
+    assert pending.current(session(request_), generation.PLAN_SLOT) is None
 
 
 def test_the_request_expires_after_ten_minutes(incomplete_room, monkeypatch):

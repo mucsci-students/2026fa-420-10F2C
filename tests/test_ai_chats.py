@@ -18,7 +18,8 @@ from pathlib import Path
 import pytest
 
 from gui import session_store
-from gui.ai import changes, chats, generation, service
+from gui.ai import changes, chats, generation, pending, service
+from gui.ai.state import state_for
 from gui.ai.tools import ToolBox
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -170,14 +171,16 @@ def test_switching_opens_an_older_chat_and_an_unknown_one_changes_nothing(reques
 
 def test_each_chat_has_its_own_memory_for_the_ai(request_):
     chats.record(session(request_), "user", "one")  # opens the first chat
-    session(request_).ai_history = [{"role": "user", "content": "one"}]
+    state_for(session(request_)).history = [{"role": "user", "content": "one"}]
     first = chats.state(session(request_))["active"]
     chats.new_chat(session(request_))
-    assert session(request_).ai_history == []  # a new chat starts with no memory
-    session(request_).ai_history = [{"role": "user", "content": "two"}]
+    assert (
+        state_for(session(request_)).history == []
+    )  # a new chat starts with no memory
+    state_for(session(request_)).history = [{"role": "user", "content": "two"}]
     chats.record(session(request_), "user", "two")
     chats.switch_chat(session(request_), first)
-    assert session(request_).ai_history == [{"role": "user", "content": "one"}]
+    assert state_for(session(request_)).history == [{"role": "user", "content": "one"}]
 
 
 def test_a_new_chat_or_switch_forgets_anything_that_was_waiting_for_a_yes(request_):
@@ -185,12 +188,12 @@ def test_a_new_chat_or_switch_forgets_anything_that_was_waiting_for_a_yes(reques
         "prepare_schedule_generation"
     )  # (preparing drops a waiting delete, so this goes first)
     ToolBox(FakeRequest(request_.session)).call("delete_room", {"name": "Roddy 136"})
-    assert getattr(session(request_), generation._PLAN_ATTR) is not None
-    assert getattr(session(request_), changes._PENDING_ATTR) is not None
+    assert pending.current(session(request_), generation.PLAN_SLOT) is not None
+    assert pending.current(session(request_), changes.DELETE_SLOT) is not None
     chats.record(session(request_), "user", "x")
     chats.new_chat(session(request_))
-    assert getattr(session(request_), changes._PENDING_ATTR) is None
-    assert getattr(session(request_), generation._PLAN_ATTR) is None
+    assert pending.current(session(request_), changes.DELETE_SLOT) is None
+    assert pending.current(session(request_), generation.PLAN_SLOT) is None
     result = ToolBox(FakeRequest(request_.session)).call("confirm_delete")
     assert not result.ok and any(
         room.name == "Roddy 136" for room in session(request_).config.config.rooms
@@ -210,7 +213,7 @@ def test_deleting_the_open_chat_opens_the_newest_other_one_or_a_blank_one(reques
     assert (
         len(state["chats"]) == 1
         and state["messages"] == []
-        and session(request_).ai_history == []
+        and state_for(session(request_)).history == []
     )
     assert chats.delete_chat(session(request_), "nope") is False
 
