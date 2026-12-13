@@ -11,6 +11,9 @@ card on the Schedule Generator. Both pages read and change the SAME list, the se
     unlock_faculty(request, "Hogg")             unlock every locked section Hogg teaches
     clear_all(request)                          unlock everything
 
+Every lock and unlock, from these page actions and from the assistant, goes through the same two
+functions, lock_sections() and unlock_sections() (see "Changing locks" below).
+
 A lock remembers the section's whole placement (instructor, room, lab, days and times) as it was in
 the schedule the user locked it from. Nothing here touches the configuration, the saved schedules or
 the undo history.
@@ -129,105 +132,13 @@ def faculty_groups(
 
 
 # ---------------------------------------------------------------------- #
-#  Changing
-# ---------------------------------------------------------------------- #
-def _refuse_clashes(
-    locks: LockSet, new: list[Assignment], ignore: Iterable[str] = ()
-) -> None:
-    """Refuse when locking `new` would clash with a lock already held (or with each other).
-
-    `ignore` names locks that are about to be released, so they cannot clash with anything.
-    """
-    names = {item.course for item in new}
-    released = set(ignore)
-    prospective = {
-        item.course: item for item in locks.assignments() if item.course not in released
-    }
-    prospective.update({item.course: item for item in new})
-    clashes = [
-        clash
-        for clash in find_conflicts(prospective.values())
-        if clash.first in names or clash.second in names
-    ]
-    if clashes:
-        raise ControllerError(
-            " ".join(clash.message for clash in clashes)
-            + " Unlock one of them first. Nothing was locked."
-        )
-
-
-def lock_section(request, schedule_number: int, section: str) -> str:
-    """Lock `section` exactly as schedule `schedule_number` (1-based) places it."""
-    schedule = schedule_controller.get_schedule(request, schedule_number - 1)
-    found = next((item for item in schedule if item.course == section), None)
-    if found is None:
-        raise ControllerError(
-            f'"{section}" is not in schedule {schedule_number}, so it cannot be locked from there.'
-        )
-    locks = _locks(request)
-    earlier = locks.get(section)
-    _refuse_clashes(locks, [found])
-    if not locks.lock(found, schedule_number):
-        return f'"{section}" was already locked exactly like this.'
-    if earlier is not None:
-        return (
-            f'Locked "{section}" to the placement in schedule {schedule_number} '
-            "instead of its earlier lock."
-        )
-    return f'Locked "{section}". It stays exactly as it is the next time you generate schedules.'
-
-
-def lock_faculty(request, schedule_number: int, faculty: str) -> str:
-    """Lock every section `faculty` teaches in schedule `schedule_number` (1-based)."""
-    schedule = schedule_controller.get_schedule(request, schedule_number - 1)
-    sections = [item for item in schedule if item.faculty == faculty]
-    if not sections:
-        raise ControllerError(
-            f"{faculty} does not teach any section in schedule {schedule_number}."
-        )
-    locks = _locks(request)
-    _refuse_clashes(locks, sections)
-    changed = locks.lock_many(sections, schedule_number)
-    total = _count(len(sections))
-    if changed == 0:
-        return f"All {total} taught by {faculty} were already locked exactly like this."
-    return (
-        f"Locked {total} taught by {faculty}. They stay exactly as they are "
-        "the next time you generate schedules."
-    )
-
-
-def unlock_section(request, section: str) -> str:
-    """Remove the lock on one section."""
-    if not _locks(request).unlock(section):
-        raise ControllerError(f'"{section}" is not locked.')
-    return f'Unlocked "{section}". It can change the next time you generate schedules.'
-
-
-def unlock_faculty(request, faculty: str) -> str:
-    """Remove the lock on every locked section `faculty` teaches."""
-    locks = _locks(request)
-    sections = [lock.section for lock in locks.for_faculty(faculty)]
-    if not sections:
-        raise ControllerError(f"None of the sections taught by {faculty} is locked.")
-    locks.unlock_many(sections)
-    return f"Unlocked {_count(len(sections))} taught by {faculty}."
-
-
-def clear_all(request) -> int:
-    """Remove every lock. Returns how many there were."""
-    return _locks(request).clear()
-
-
-def _count(number: int) -> str:
-    return f"{number} section{'' if number == 1 else 's'}"
-
-
-# ---------------------------------------------------------------------- #
-#  Several sections at once (the AI chat's lock tools, gui/ai/locks.py)
+#  Changing locks
 #
-#  Each of these checks EVERYTHING before it changes anything, so a request with one
-#  unknown section, or one clash, locks and unlocks nothing.
+#  lock_sections() and unlock_sections() are the only functions that add, replace or remove
+#  individual locks (clear_all() just empties the set). Each checks everything before it changes
+#  anything, so one unknown section, or one clash, locks and unlocks nothing. The single-section and per-instructor actions the pages use
+#  (gui/views_locks.py) and the assistant's tools (gui/ai/locks.py) all go through them, so every
+#  way of locking gets the same checks.
 # ---------------------------------------------------------------------- #
 @dataclass(frozen=True)
 class LockChange:
@@ -242,19 +153,6 @@ class LockChange:
     def changed(self) -> bool:
         """True when the set of locks is different afterwards."""
         return bool(self.locked or self.replaced or self.released)
-
-
-def locked_entries(request) -> list[Lock]:
-    """Every lock (the placement and the schedule it came from), ordered by section name."""
-    return list(_locks(request))
-
-
-def _distinct(names: Iterable[str]) -> list[str]:
-    return list(dict.fromkeys(name for name in names if name))
-
-
-def _quoted(names: Iterable[str]) -> str:
-    return ", ".join(f'"{name}"' for name in names)
 
 
 def lock_sections(
@@ -324,3 +222,99 @@ def unlock_sections(request, sections: Sequence[str]) -> list[str]:
         )
     locks.unlock_many(wanted)
     return wanted
+
+
+def _refuse_clashes(
+    locks: LockSet, new: list[Assignment], ignore: Iterable[str] = ()
+) -> None:
+    """Refuse when locking `new` would clash with a lock already held (or with each other).
+
+    `ignore` names locks that are about to be released, so they cannot clash with anything.
+    """
+    names = {item.course for item in new}
+    released = set(ignore)
+    prospective = {
+        item.course: item for item in locks.assignments() if item.course not in released
+    }
+    prospective.update({item.course: item for item in new})
+    clashes = [
+        clash
+        for clash in find_conflicts(prospective.values())
+        if clash.first in names or clash.second in names
+    ]
+    if clashes:
+        raise ControllerError(
+            " ".join(clash.message for clash in clashes)
+            + " Unlock one of them first. Nothing was locked."
+        )
+
+
+# ---------------------------------------------------------------------- #
+#  The page actions: one section, or one instructor's sections
+# ---------------------------------------------------------------------- #
+def lock_section(request, schedule_number: int, section: str) -> str:
+    """Lock `section` exactly as schedule `schedule_number` (1-based) places it."""
+    change = lock_sections(request, schedule_number, [section])
+    if change.already:
+        return f'"{section}" was already locked exactly like this.'
+    if change.replaced:
+        return (
+            f'Locked "{section}" to the placement in schedule {schedule_number} '
+            "instead of its earlier lock."
+        )
+    return f'Locked "{section}". It stays exactly as it is the next time you generate schedules.'
+
+
+def lock_faculty(request, schedule_number: int, faculty: str) -> str:
+    """Lock every section `faculty` teaches in schedule `schedule_number` (1-based)."""
+    schedule = schedule_controller.get_schedule(request, schedule_number - 1)
+    sections = [item.course for item in schedule if item.faculty == faculty]
+    if not sections:
+        raise ControllerError(
+            f"{faculty} does not teach any section in schedule {schedule_number}."
+        )
+    change = lock_sections(request, schedule_number, sections)
+    total = _count(len(sections))
+    if not change.changed:
+        return f"All {total} taught by {faculty} were already locked exactly like this."
+    return (
+        f"Locked {total} taught by {faculty}. They stay exactly as they are "
+        "the next time you generate schedules."
+    )
+
+
+def unlock_section(request, section: str) -> str:
+    """Remove the lock on one section."""
+    unlock_sections(request, [section])
+    return f'Unlocked "{section}". It can change the next time you generate schedules.'
+
+
+def unlock_faculty(request, faculty: str) -> str:
+    """Remove the lock on every locked section `faculty` teaches."""
+    sections = [lock.section for lock in _locks(request).for_faculty(faculty)]
+    if not sections:
+        raise ControllerError(f"None of the sections taught by {faculty} is locked.")
+    unlock_sections(request, sections)
+    return f"Unlocked {_count(len(sections))} taught by {faculty}."
+
+
+def clear_all(request) -> int:
+    """Remove every lock. Returns how many there were."""
+    return _locks(request).clear()
+
+
+def locked_entries(request) -> list[Lock]:
+    """Every lock (the placement and the schedule it came from), ordered by section name."""
+    return list(_locks(request))
+
+
+def _count(number: int) -> str:
+    return f"{number} section{'' if number == 1 else 's'}"
+
+
+def _distinct(names: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys(name for name in names if name))
+
+
+def _quoted(names: Iterable[str]) -> str:
+    return ", ".join(f'"{name}"' for name in names)

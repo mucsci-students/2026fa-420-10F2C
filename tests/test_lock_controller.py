@@ -244,3 +244,43 @@ def test_sections_without_an_instructor_have_no_bulk_count(session):
     nobody = lock_controller.faculty_groups(None, SCHEDULE_1)[-1]
     assert nobody.faculty is None and nobody.locked_now == 0
     assert nobody.rows[0].state == lock_controller.LOCKED
+
+
+# ---------------------------------------------------------------------- #
+#  One path: the page actions go through lock_sections / unlock_sections
+# ---------------------------------------------------------------------- #
+def test_locking_one_section_goes_through_lock_sections(session, monkeypatch):
+    calls = []
+    real = lock_controller.lock_sections
+
+    def spy(request, schedule_number, sections, replace_existing=False):
+        calls.append((schedule_number, list(sections)))
+        return real(request, schedule_number, sections, replace_existing)
+
+    monkeypatch.setattr(lock_controller, "lock_sections", spy)
+    lock_controller.lock_section(None, 1, "CMSC 141.01")
+    lock_controller.lock_faculty(None, 1, "Hogg")
+    assert calls == [(1, ["CMSC 141.01"]), (1, ["CMSC 141.01", "CMSC 141.02"])]
+
+
+def test_unlocking_goes_through_unlock_sections(session, monkeypatch):
+    lock_controller.lock_faculty(None, 1, "Hogg")
+    lock_controller.lock_section(None, 1, "CMSC 142.01")
+    calls = []
+    real = lock_controller.unlock_sections
+
+    def spy(request, sections):
+        calls.append(list(sections))
+        return real(request, sections)
+
+    monkeypatch.setattr(lock_controller, "unlock_sections", spy)
+    lock_controller.unlock_section(None, "CMSC 142.01")
+    lock_controller.unlock_faculty(None, "Hogg")
+    assert calls == [["CMSC 142.01"], ["CMSC 141.01", "CMSC 141.02"]]
+    assert len(session.locks) == 0
+
+
+def test_a_section_that_is_not_in_the_schedule_locks_nothing_and_says_so(session):
+    with pytest.raises(ControllerError) as error:
+        lock_controller.lock_section(None, 3, "CMSC 141.01")
+    assert "Nothing was locked" in error.value.message
