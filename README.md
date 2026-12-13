@@ -30,6 +30,7 @@ This README is both the user guide and the developer guide.
 
 - [Architecture (MVC)](#architecture-mvc)
 - [Running the tests](#running-the-tests)
+- [Known limitations](#known-limitations)
 - [Developer reference](#developer-reference)
 
 ## Install and start
@@ -69,7 +70,7 @@ Every page has the same navigation bar with links to **Home**, **Configuration E
 This walk-through touches all three modes, starting from a fresh browser session (the example configuration is already loaded).
 
 1. **Configuration Editor → Rooms → Add room.** Enter `Roddy 150`, capacity `30`. The room appears in the list and the navigation bar now shows **Unsaved changes**.
-2. **Configuration Editor → Rooms**, try to delete `Roddy 136`. Its **Delete** button is disabled, and the row lists the courses that still use the room. Remove the room from those courses first, or leave it.
+2. **Configuration Editor → Rooms → Delete** on `Roddy 136`. The review page lists the courses and faculty preferences that use the room and what the delete would change with them. Click **Cancel** to keep it (if you confirm instead, the History page can undo the whole delete).
 3. **Configuration Editor → Global Settings.** Set the generation limit to `5`, tick `pack_rooms`, and click **Save settings**. The page confirms each change.
 4. **Configuration Editor → Validate configuration.** "Configuration is valid" appears. Click **Save configuration**; the browser downloads the JSON file and the status returns to **no unsaved changes**.
 5. **Schedule Generator.** Leave the one-run fields alone (or change them — they never alter the saved configuration) and click **Generate schedules**. The button shows a busy state, and on success you land in the Schedule Viewer.
@@ -411,6 +412,38 @@ The section's whole placement (instructor, room, lab and meetings) as it was in 
 
 Tests: `tests/test_locks.py`, `test_lock_controller.py`, `test_lock_views.py`, `test_lock_solver.py`, `test_lock_regenerate.py`, `test_locks_real_solver.py` (runs the real solver), `test_schedule_ops_locks.py`, `test_session_locks.py`, `test_generation_locks.py` and, for the chat, `test_ai_locks.py`.
 
+### Feature size and acceptance criteria
+
+**T-shirt size: Large.** Locking is more than a button:
+
+- **It reaches every layer.** New Model code turns locks into solver rules and checks every result
+  (`app/locks.py`, `app/lock_solver.py`); a controller owns every lock change (`gui/controllers/locks.py`); it shows up in
+  three places in the GUI (padlocks on the calendar, the **Keep sections you like** card and banner in the Schedule
+  Viewer, the **Locked sections** card on the Schedule Generator) and in seven assistant tools.
+- **It changes how generation runs.** Locks apply to every run (the Generator, **Generate again**, the background job,
+  the assistant), and a run whose locks cannot hold needs its own outcome that keeps the earlier schedules.
+- **It adds session state** that has to stay consistent across pages and across New, Load and Restore, without entering
+  the configuration, its unsaved-changes flag or the undo history.
+- **It needs checks the library does not make:** clashes between locks, and locks that no longer fit the configuration.
+- **It is tested at every layer**, including against the real Z3 solver (the ten test files listed above).
+
+**Acceptance criteria** (covered by the tests listed above):
+
+1. Locking a section from the calendar or the card keeps its instructor, room, lab, days and times, and every schedule
+   generated next places it exactly there. This works for generated and imported schedules.
+2. All of one instructor's sections can be locked in one click. One section, one instructor's sections or every
+   section can be unlocked from the Schedule Viewer, the Schedule Generator and the chat.
+3. A lock that would clash with another lock (the same room, lab or instructor at overlapping times) is refused when
+   clicked, with a message naming both sections, and nothing is locked.
+4. The Schedule Viewer and the Schedule Generator always show the same locks. Locking never changes the configuration,
+   never marks it as unsaved and is not in the undo history.
+5. If a lock no longer fits the open configuration, or no schedule can keep every lock, generation stops with a message
+   naming the sections, and the schedules already in the viewer are kept.
+6. The assistant locks, unlocks and lists sections by name or by description, all or nothing, and "lock X and generate
+   N schedules" shows the generation settings with the locked sections listed.
+7. **New configuration** and **Restore previous configuration** clear the locks; loading a configuration and clearing
+   schedules keep them.
+
 ## AI Assistant
 
 Click the round chat button in the bottom-right corner of any page and type a request in everyday language. Hover the button and click the small arrow to slide it out of the way; a small tab at the screen edge brings it back. For example:
@@ -433,7 +466,7 @@ uv run python manage.py runserver
 
 With no key set in either place, the assistant says so and nothing else changes.
 
-**Changing and deleting.** The update tools (`update_room`, `update_lab`, `update_course`, `update_faculty`, `update_time_slot`, `update_timing_options`, `update_class_pattern`, `update_meeting`, `update_global_settings`, plus `add_meeting`) take only the values you want changed and merge them into the current record, then call the same controller the Edit pages use. A change that the scheduler library rejects is rejected as a whole, so nothing is half-applied; a request that changes nothing says so and does not mark the configuration as unsaved. Every real change is on the **History** page and can be undone there.
+**Changing and deleting.** The update tools (`update_room`, `update_lab`, `update_course`, `update_faculty`, `update_time_slot`, `update_timing_options`, `update_class_pattern`, `update_meeting`, `update_global_settings`, plus `add_meeting`) take only the values you want changed and merge them into the current record, then call the same controller the Edit pages use. A change that the scheduler library rejects is rejected as a whole, so nothing is half-applied; a request that changes nothing says so and does not mark the configuration as unsaved. Every real change is on the **History** page and can be undone there. When one message asks for several adds or changes, they are made with `apply_changes` as one change: either all of them are applied or none are, and one **Undo** takes all of them back.
 
 **Deleting** takes two messages. A `delete_*` tool only describes what would be deleted (the same dependency review the Delete pages show, including other items that go with it). The delete happens only when you confirm in a *new* message (`confirm_delete`); `cancel_delete` forgets it. A pending delete expires after 10 minutes, is refused if the configuration changed after it was described, and only the browser session that asked can confirm it. The assistant cannot confirm in the same message that describes the delete.
 
@@ -441,7 +474,7 @@ With no key set in either place, the assistant says so and nothing else changes.
 1. `prepare_schedule_generation` checks that a configuration is open, validates it, and shows the generation limit and optimizer flags this run would use. You can change either in the chat ("make it 10", "turn off pack rooms"); the settings are shown again. They apply to **this run only**; the saved configuration is never modified by generating (use `update_global_settings` to change the saved ones).
 2. In a *new* message, "go ahead" (`confirm_schedule_generation`) validates again and starts the run. It is refused if the settings were shown more than 10 minutes ago, the configuration changed since, or a delete is waiting. `cancel_schedule_generation` forgets the settings, or asks a running generation to stop.
 
-While it works, the chat shows a progress line ("Generating schedules… found 3 of 10"). When it finishes the assistant says how many schedules were generated and, on the Schedule Viewer, the page reloads by itself to show them; on other pages the reply links to the viewer. If no feasible schedule exists, or the run fails, the reply explains why and nothing is added to the viewer (a failed run keeps earlier schedules; "no feasible schedule" clears them, as on the generator page). A run that takes longer than `AI_GENERATION_WAIT_SECONDS` (default 600, at most 3600) is left running; ask "how is the generation going?" (`check_generation_status`).
+While it works, the chat shows the same progress bar as the Schedule Generator, with a line such as "Generating schedules… found 3 of 10". The bar fills with the share of schedules found; it stays indeterminate until the first one is found or when there is no limit, because the solver cannot say how far along a search is. When it finishes the assistant says how many schedules were generated and, on the Schedule Viewer, the page reloads by itself to show them; on other pages the reply links to the viewer. If no feasible schedule exists, or the run fails, the reply explains why and nothing is added to the viewer (a failed run keeps earlier schedules; "no feasible schedule" clears them, as on the generator page). A run that takes longer than `AI_GENERATION_WAIT_SECONDS` (default 600, at most 3600) is left running; ask "how is the generation going?" (`check_generation_status`).
 
 With no configuration open, the assistant says one must be created or loaded and offers both: `create_new_configuration` (then configure it in the chat, `validate_configuration`, and generate) or `load_saved_configuration` (saved configurations in this session; after loading and validating it carries on into the settings review), plus a **Load Configuration** link to the Configuration Editor's form for a JSON file on your computer. `load_saved_configuration` refuses when it would discard unsaved changes or loaded schedules. Quick replies ("Go ahead and generate", "Cancel", ...) appear as buttons under such messages and just send that text as an ordinary message.
 
@@ -481,7 +514,7 @@ the schedules or the configuration.
 **Chats.** The conversation is kept on the server for each browser, so it is still there after you change pages or reload (open the panel and it is drawn again; whether the panel is open is remembered for the tab). The button at the left of the panel header opens the **chat history**, a sidebar like the one in Claude: your chats newest first, grouped by day (Today, Yesterday, Previous 7 days, ...). Click a chat to open it, use **New chat** for a fresh one, and the bin that appears on a row deletes it (the row asks "Delete?" in place, no pop-up). The sidebar is open by default on a wide screen and remembered in the browser; on a phone it slides over the chat. Each chat has its own memory for the AI, and a new chat or a switch forgets anything that was waiting for a "yes" (a delete, generation settings). If a request is still running when the page changes, the panel shows it as working and draws the answer when it is done. The history is locked while a request runs. At most 20 chats of 200 lines are kept (the oldest chat is dropped). Chats live with the browser session like the configuration does, so restarting the server starts fresh.
 
 **How a request runs.**
-- The AI can only call the tools in `gui/ai/tools.py`, and every tool calls the same controller the normal pages use. Duplicate names, unknown rooms and bad values are rejected the same way the forms reject them, and a rejected change leaves the configuration as it was.
+- The AI can only call the tools in the registry (`gui/ai/tools.py`), and every tool calls the same controller the normal pages use. Duplicate names, unknown rooms and bad values are rejected the same way the forms reject them, and a rejected change leaves the configuration as it was.
 - Your request stays on screen with a **"Working on it…"** status. When the request finishes, the status is replaced by the result, and the chat box takes a new request. If the AI changed something, the top bar shows **Unsaved changes** and the page behind the chat **updates in place**, with no reload: a new room appears in the list, new schedules in the Schedule Viewer. The chat stays open, and your scroll position, open dropdowns and list filter are kept. The page is *not* swapped while you have typed something into one of its forms (that would throw it away) or while the Schedule Generator page is running a generation; then the reply offers a **Refresh page** button instead.
 - While a request is running, Send and Enter are ignored, so a double click or a second Enter does nothing. The server also refuses a second request from the same browser until the first one is done, so a change can't be applied twice.
 - **Look first, then act.** The AI can read the configuration (lists, details) and then decide, so "delete the room with the smallest number" or "give the biggest room 10 more seats" work in one message. Lookups are only for the AI; any add, update, delete or confirmation ends the request with the application's own message, so the AI can't re-word what really happened. A request is limited to 6 model steps.
@@ -549,7 +582,7 @@ The GUI follows Model–View–Controller. User actions go through a controller;
 | | `gui/templates/gui/` | Pages and shared components (`components/`), including `base.html` (navigation, status, loading banner). |
 | | `gui/forms.py` | Django forms: field types, labels, help text, confirmation checkboxes. |
 | | `gui/static/gui/` | CSS and JavaScript (`loading.js` for busy states, `theme.js` for dark mode, `generation_progress.js` for the live progress bar, `schedule_viewer.js` for the calendar and picker, `history.js` for the undo and redo shortcuts, `chat.js` for the assistant). |
-| **AI** | `gui/ai/` | `tools.py`: the fixed tool set (each tool has a Pydantic argument schema and calls a controller); `generation.py`: validate, review settings, generate, load/new configuration; `undo.py`: undo, redo, change history; `locks.py`: lock, unlock and list sections, and the safety net for "lock and generate" requests; `changes.py`: the update and delete tools; `lifecycle.py`: save, new and load configuration; `clarify.py`: asking for missing details; `pending.py`: the Command pattern behind describe-then-confirm steps (a delete, a generation review); `base.py`: what every tool shares; `diagnose.py`: why a run found nothing; `chats.py`: the saved chats; `service.py`: one request (duplicate guard, reply built from tool results); `runner.py`: the LangChain agent; `prompt.py`: base prompt. `gui/views_ai.py` has the endpoint the chat button posts to and a read-only progress endpoint; the button itself is `templates/gui/components/chat_widget.html` with `static/gui/js/chat.js`. |
+| **AI** | `gui/ai/` | `tools.py`: the registry of every tool the model is offered, plus `apply_changes` (several adds or changes as one) and `provide_details`; `toolbox.py`: `ToolBox`, which runs tools for one request (checks the arguments against each tool's Pydantic schema, asks for missing details, double-checks what write tools really changed) and records the results; `lookups.py`, `adds.py`, `updates.py`, `timing_updates.py` (time slots, class patterns, meetings) and `deletes.py`: the configuration tools, each calling a controller; `generation.py`: validate, review settings, generate, load/new configuration; `undo.py`: undo, redo, change history; `locks.py`: lock, unlock and list sections, and the safety net for "lock and generate" requests; `lifecycle.py`: save, new and load configuration; `exports.py`: PDF export; `clarify.py`: asking for missing details; `pending.py`: the Command pattern behind describe-then-confirm steps (a delete, a generation review); `state.py`: `AiState`, everything the assistant remembers between messages for one browser session (what waits for confirmation, the chats, the message history); `base.py`: what every tool shares; `diagnose.py`: why a run found nothing; `chats.py`: the saved chats; `service.py`: one request (duplicate guard, reply built from tool results); `runner.py`: the LangChain agent; `prompt.py`: base prompt. `gui/views_ai.py` has the endpoint the chat button posts to and a read-only progress endpoint; the button itself is `templates/gui/components/chat_widget.html` with `static/gui/js/chat.js`. |
 | **Glue** | `gui/session_store.py` | Gives each browser its own `Session` (keyed by an id in a signed-cookie session). |
 | | `gui/middleware.py` | Turns unexpected exceptions into the friendly error page and logs the traceback. |
 | | `config/` | Django settings and root URL configuration; `gui/urls.py` maps each URL to a view. |
@@ -620,7 +653,7 @@ MVC (above) is one of the patterns used. The others are described here as they a
   OpenAI. Their tool objects, agent loop and message format are not ours, and routine tests must run with no AI and no
   API key.
 - **Where.** `gui/ai/runner.py` (`Runner`, `LangChainRunner`), used by `gui/ai/service.py` (`get_runner`, `_run`). The
-  tools it adapts are `AiTool` and `ToolBox` (`gui/ai/base.py`, `gui/ai/tools.py`). Tests: `tests/test_ai_adapter.py`,
+  tools it adapts are `AiTool` and `ToolBox` (`gui/ai/base.py`, `gui/ai/toolbox.py`). Tests: `tests/test_ai_adapter.py`,
   `tests/test_ai_langchain.py`.
 - **Participants.**
   - *Target*: `Runner`, the one interface the app wants: `run(text, toolbox)` returns the model's own text, or an empty
@@ -719,7 +752,7 @@ MVC (above) is one of the patterns used. The others are described here as they a
   (is anything waiting? was it asked in this very message? has it expired? is it still what was described?) and kept
   its request in a raw string-keyed attribute on the session that was cleared by hand with `setattr(session, ..., None)`.
   A third kind of waiting thing would have meant a third copy.
-- **Where.** `gui/ai/pending.py` (the pattern), `gui/ai/changes.py` (`PendingDelete`, `confirm_delete`,
+- **Where.** `gui/ai/pending.py` (the pattern), `gui/ai/deletes.py` (`PendingDelete`, `confirm_delete`,
   `cancel_delete`), `gui/ai/generation.py` (`PendingGeneration`, `confirm_schedule_generation`,
   `cancel_schedule_generation`). Tests: `tests/test_ai_pending.py`, and the existing `tests/test_ai_changes.py`,
   `tests/test_ai_generation.py`, `tests/test_ai_clarify.py`, `tests/test_ai_chats.py`.
@@ -775,7 +808,7 @@ mattered, what changed, and what shows that behavior was preserved.
     returns typed records (`ScheduleGrid`, `DayColumn`, `PositionedBlock`) built once instead of dictionaries edited
     in place.
   - The Time Slots pages moved to `gui/views_timeslots.py`, next to the other `views_<area>.py` modules.
-  - `gui/views.py` went from 1,069 lines to about 600 (it is about 690 now, because the lock panels live there). For the viewer it now only reads the address and builds the
+  - `gui/views.py` went from 1,069 lines to about 600 (it is about 760 now, because the lock panels live there). For the viewer it now only reads the address and builds the
     links that keep the user's choices.
 - **Evidence that behavior is preserved.** Before any code moved, the calendar data for a deliberately awkward
   schedule (overlapping meetings, a room and a lab that share a name, missing room, lab and faculty member, an
@@ -788,7 +821,7 @@ mattered, what changed, and what shows that behavior was preserved.
 
 #### 2. The assistant's confirm flows were written twice (Sprint 4)
 
-- **Problem.** `gui/ai/changes.py` (`_Pending`, `confirm_delete`, `cancel_delete`) and `gui/ai/generation.py` (`_Plan`,
+- **Problem.** `gui/ai/changes.py` (`_Pending`, `confirm_delete`, `cancel_delete`; now `gui/ai/deletes.py`, see item 5) and `gui/ai/generation.py` (`_Plan`,
   `confirm_schedule_generation`, `cancel_schedule_generation`) each carried their own copy of the same flow: is
   anything waiting, was it asked in this same message, has it expired, is it still what was described. Each kept its
   request in a raw string-keyed attribute on the session and cleared it by hand, and `generation.py` imported a
@@ -828,6 +861,55 @@ mattered, what changed, and what shows that behavior was preserved.
   who teaches nothing is a clear error in `build_export` (decided in the review of #180), where the removed module
   returned an empty section. `tests/test_schedule_pdf.py` checks the faculty PDF built from `schedule_export.py`.
 
+#### 4. Locks could be changed through several separate paths (final release)
+
+- **Problem.** `gui/controllers/locks.py` had `lock_section`, `lock_faculty`, `unlock_section` and `unlock_faculty` for
+  the pages, and separate all-or-nothing `lock_sections` / `unlock_sections` for the assistant. Each looked up the
+  schedule, checked for clashes and changed the lock set in its own way. `gui/views.py` and `gui/ai/locks.py` each had
+  their own code to write a section's times and room, and three modules had their own clock-to-minutes function.
+- **Why it mattered.** A change to a rule (what counts as a clash, what is refused, what "all or nothing" means) had to
+  be made in several places, and the pages and the chat could drift apart. The Sprint 4 review pointed this out.
+- **What changed.** `lock_sections` and `unlock_sections` are now the only functions that add, replace or remove a lock.
+  The page actions are thin wrappers that pick the sections and word the reply, so every way of locking gets the same
+  checks. `when_text` / `where_text` (`gui/controllers/locks.py`) and `clock_minutes` (`app/schedule_io.py`) replace
+  the copies.
+- **Evidence that behavior is preserved.** The replies are the same as before, except that a refusal now always ends
+  with "Nothing was locked." `tests/test_lock_controller.py`, `tests/test_lock_views.py` and `tests/test_ai_locks.py`
+  were not edited; new tests in `tests/test_lock_controller.py` check that the page actions go through the shared
+  functions and that sections are written the same way on pages and in the chat.
+
+#### 5. The assistant's code sat in two very large modules, and its state in loose session attributes (final release)
+
+- **Problem.** `gui/ai/tools.py` (1,151 lines) held the read tools, the add tools, combined changes, the registry and
+  `ToolBox`; `gui/ai/changes.py` (1,337 lines) held every update and every delete. What the assistant remembers between
+  messages was six attributes set by name on the `Session` from five modules (`ai_pending`, `ai_generation_plan`,
+  `ai_waiting_request`, `ai_chats`, `ai_active_chat`, `ai_history`), and `ai_history` was spelled out in two of them.
+  The Sprint 3 and Sprint 4 reviews both named the large AI files and the scattered state.
+- **Why it mattered.** Changing one tool meant reading a 1,300-line file. Nothing showed what the assistant keeps or what
+  type it is, and a typo in one of those names would silently have created a new attribute instead of failing.
+- **What changed.** `tools.py` is now the registry plus the combined-change tools (about 200 lines). `toolbox.py` holds
+  `ToolBox`; `lookups.py`, `adds.py`, `updates.py`, `timing_updates.py` and `deletes.py` hold the configuration tools
+  by what they do. `gui/ai/state.py` adds `AiState`, one dataclass with every field the assistant keeps;
+  `pending.py`'s slots are now its fields (typed as a `Literal`), and `forget_waiting()` lives there too.
+- **Evidence that behavior is preserved.** The tool registry is the same: the same 64 tools with the same names,
+  descriptions, argument schemas and flags (compared before and after; only the order of five update tools moved).
+  The tests changed only their imports and the way they read what is waiting, and `tests/test_ai_pending.py` adds a
+  test for `state_for()`.
+
+#### 6. Test-only and dead code in the command-line shell (final release)
+
+- **Problem.** `app/commands/__init__.py` (311 lines) re-exported private helpers and, before every command, wrote its
+  own module globals back into the area modules (`_sync_room_dependencies` set `rooms.RoomConfig = RoomConfig`, and so
+  on), only so that old tests could monkeypatch `app.commands`. `app/shell.py` still had the Sprint 1 argparse path
+  (`create_parser`, `handle_command`, `_dispatch`, `show_help`, about 250 lines) that nothing called.
+- **Why it mattered.** Production code rewrote other modules' globals at run time for the tests' sake, and a reader of
+  the shell could not tell which of two command paths was real.
+- **What changed.** `app/commands/__init__.py` only re-exports the public command functions (84 lines); the tests
+  patch the area module that actually runs (for example `app.commands.rooms.prompt_room_fields`). The argparse path is
+  gone; `run()` and its numbered menus are the shell.
+- **Evidence that behavior is preserved.** The CLI tests (`tests/test_crud_*.py`, `tests/test_schedule_generation.py`,
+  `tests/test_commands_export.py`) check the same behavior as before; only the target of their monkeypatching changed.
+
 ## Running the tests
 
 Run the same checks as CI from the repository root:
@@ -839,9 +921,35 @@ uv run ruff check .
 uv run ruff format --check .
 uv run ty check
 uv run pytest --cov --cov-report=xml
+uv run coverage report --include="app/*" --fail-under=90   # Model: must be at least 90%
+uv run coverage report --include="gui/controllers/*"       # Controllers: reported
 ```
 
-Coverage measures team-written code in `app/`: `app.commands.common`, `app.crud`, `app.generation_job`, `app.history`, `app.lock_solver`, `app.locks`, `app.memento`, `app.schedule_io`, `app.schedule_export`, `app.schedule_ops`, `app.schedule_view`, and `app.session` (the list in `pyproject.toml`). `app.commands.common` is included because its shared edit helper is used by both the CLI and GUI; its prompt helpers are included as part of that module. Third-party scheduler-library code is outside the target. Coverage is line coverage and fails below 80%; reproduce it locally with `uv run pytest --cov --cov-report=xml`. CI uploads the XML report to Codecov. No OpenAI secret is needed for routine tests. The tests live in `tests/`: `test_crud_*` and `test_schedule_*` cover the model and CLI layer, `test_gui_*` cover the controllers and pages through Django's test client, `test_lock*`, `test_locks*`, `test_session_locks.py` and `test_generation_locks.py` cover locking (`test_locks_real_solver.py` runs the real solver), and `test_ai_*` cover the assistant with a fake AI.
+Coverage is line coverage and measures two parts of the code (the list is in `pyproject.toml`). The **Model** is the team-written code in `app/`: `app.commands.common`, `app.crud`, `app.generation_job`, `app.history`, `app.lock_solver`, `app.locks`, `app.memento`, `app.schedule_io`, `app.schedule_export`, `app.schedule_ops`, `app.schedule_view` and `app.session`. `app.commands.common` is included because its shared edit helper is used by both the CLI and GUI; its prompt helpers are included as part of that module. The **Controllers** are `gui/controllers/`. Third-party scheduler-library code is outside both. CI fails if Model coverage is below 90% (it was 98.2% at the last full run) and prints Controller coverage on its own. CI uploads the XML report to Codecov, which shows the Model and the Controllers as separate components (`codecov.yml`). GitHub Actions needs one secret, `CODECOV_TOKEN`, and only the Codecov upload step receives it; the routine tests use a fake AI, so no OpenAI secret is needed.
+
+**Unit and integration tests.** Unit tests check one module at a time, with small stand-ins where needed: for example `test_history.py`, `test_memento.py`, `test_locks.py`, `test_lock_solver.py`, `test_schedule_io.py`, `test_schedule_view.py`, `test_schedule_export_data.py`, `test_crud_*.py` and `test_lock_controller.py`. Integration tests run whole workflows: `test_gui_*` send real requests through Django's test client (pages, forms, controllers and the model together), `test_ai_chat.py`, `test_ai_chats.py` and `test_ai_generation.py` send chat requests through the assistant's endpoint with a fake AI model, `test_ai_langchain.py` runs the LangChain agent against a mocked OpenAI endpoint, and `test_locks_real_solver.py` generates schedules with the real Z3 solver.
+
+The tests live in `tests/`: `test_crud_*` and `test_schedule_*` cover the model and CLI layer, `test_gui_*` cover the controllers and pages through Django's test client, `test_lock*`, `test_locks*`, `test_session_locks.py` and `test_generation_locks.py` cover locking (`test_locks_real_solver.py` runs the real solver), and `test_ai_*` cover the assistant with a fake AI.
+
+## Known limitations
+
+- **Locking uses the scheduler library's private solver objects.** The library has no public way to pin a section to a
+  time, so `app/lock_solver.py` adds the lock rules to `Scheduler._solver` directly. It is the only module that does;
+  `tests/test_locks_real_solver.py` fails if a library update changes those internals; every result is checked again
+  (`unkept_locks`) before it is stored; and `pyproject.toml` keeps the library below 3.1 so an update cannot change them
+  unnoticed. Room, lab and instructor could be pinned through the public configuration, but the time cannot, so the
+  clean fix is a public way to pin a section (or add rules) in the library itself.
+- **Everything lives in memory.** Each browser's configuration, schedules, history, locks and chats are kept in the
+  server process (`gui/session_store.py`). Restarting the server clears them, sessions are never cleaned up while it
+  runs, and the app runs as one development-server process with no database or user accounts, as the project scope
+  allows. `config/settings.py` has development settings (`DEBUG` on, a placeholder `SECRET_KEY`) that are not meant
+  for deployment.
+- **Generation progress is counted in schedules.** The solver does not report progress inside a search, so the progress
+  bar stays indeterminate until the first schedule is found, and a cancel is noticed when the schedule being searched
+  for comes back.
+- **The assistant needs an OpenAI key.** Without one it says so and the rest of the app works. How well it understands
+  a request depends on the model; the application, not the model, enforces every check and confirmation.
+- **PDF export** has its own limitations, listed under [Exporting a PDF](#exporting-a-pdf).
 
 ## Command-line shell (Sprint 1)
 
@@ -867,7 +975,7 @@ Shared building blocks — use these instead of rewriting them per feature:
 | Arrange a schedule into export sections, by room or lab or by faculty, for all groups or one | `build_export(assignments, orientation, selected=None)` → `ScheduleExport`; `available_groups(assignments, orientation)`; raises `ExportError` | `app/schedule_export.py` |
 | Lay a schedule out as the weekly calendar | `schedule_grid(assignments, view_mode, resources, time_format)` → `ScheduleGrid` | `gui/calendar_layout.py` |
 | Build a download (one schedule or all, JSON or CSV) | `export_schedules(request, index_or_None, "json"\|"csv")` → `ExportFile` | `gui/controllers/schedule_controller.py` |
-| Read or change the session's locks (one section, one instructor's, several at once, all) | `locked_assignments`, `locked_entries`, `section_states`, `lock_section`, `lock_faculty`, `unlock_section`, `unlock_faculty`, `clear_all`, and the all-or-nothing `lock_sections` / `unlock_sections` | `gui/controllers/locks.py` |
+| Read or change the session's locks (one section, one instructor's, several at once, all) | `lock_sections` / `unlock_sections` (the only functions that add, replace or remove a lock; all or nothing), the page wrappers `lock_section`, `lock_faculty`, `unlock_section`, `unlock_faculty`, plus `clear_all`, `locked_assignments`, `locked_entries`, `section_states`; `when_text` / `where_text` write a section the same way on pages and in the chat | `gui/controllers/locks.py` |
 | Hold locks, or spot locks that clash | `LockSet`, `Lock`, `find_conflicts(assignments)` | `app/locks.py` |
 | Turn locks into solver rules, and check a result keeps them | `plan_locks`, `apply_plan`, `unkept_locks` | `app/lock_solver.py` |
 | Build a PDF of one schedule, and the viewer's list of what it can be exported as | `export_pdf(request, index, orientation, selected, render)` → `PdfFile`; `export_choices(request, index)`; `parse_choice(value)` | `gui/controllers/pdf_export.py` |
