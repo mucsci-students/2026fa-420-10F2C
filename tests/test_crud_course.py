@@ -45,7 +45,9 @@ def course_fields(**overrides):
 def add_course_to_config(session, monkeypatch, **overrides):
     """Add a course through the command using controlled prompt data."""
     monkeypatch.setattr(
-        commands, "_prompt_course_fields", lambda config: course_fields(**overrides)
+        commands.courses,
+        "prompt_course_fields",
+        lambda config: course_fields(**overrides),
     )
     commands.add_course(session)
 
@@ -155,8 +157,8 @@ def test_modify_course_replaces_in_place(monkeypatch, capsys):
 
     monkeypatch.setattr("builtins.input", lambda prompt="": "1")
     monkeypatch.setattr(
-        commands,
-        "_prompt_course_fields",
+        commands.courses,
+        "prompt_course_fields",
         lambda config: course_fields(capacity=25),
     )
 
@@ -195,8 +197,8 @@ def test_failed_modify_keeps_previous_valid_state(monkeypatch, capsys):
 
     monkeypatch.setattr("builtins.input", lambda prompt="": "1")
     monkeypatch.setattr(
-        commands,
-        "_prompt_course_fields",
+        commands.courses,
+        "prompt_course_fields",
         lambda config: course_fields(credits=4),
     )
 

@@ -78,7 +78,7 @@ class FakeCombinedConfig:
 @pytest.fixture(autouse=True)
 def patch_library_types(monkeypatch):
     """Replace external scheduler types with controlled test doubles."""
-    monkeypatch.setattr(commands, "Meeting", FakeMeeting)
+    monkeypatch.setattr(commands.meetings, "Meeting", FakeMeeting)
     monkeypatch.setattr(crud, "ValidationError", FakeValidationError)
 
 

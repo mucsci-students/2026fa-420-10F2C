@@ -79,7 +79,7 @@ class FakeCombinedConfig:
 @pytest.fixture(autouse=True)
 def patch_library_types(monkeypatch):
     """Replace scheduler-library types with controlled test doubles."""
-    monkeypatch.setattr(commands, "TimeBlock", FakeTimeBlock)
+    monkeypatch.setattr(commands.timeslots, "TimeBlock", FakeTimeBlock)
     monkeypatch.setattr(crud, "ValidationError", FakeValidationError)
 
 

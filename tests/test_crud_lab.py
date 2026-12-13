@@ -30,8 +30,8 @@ def test_add_lab_adds_new_lab(monkeypatch, capsys):
     session = make_session()
 
     monkeypatch.setattr(
-        commands,
-        "_prompt_lab_fields",
+        commands.labs,
+        "prompt_lab_fields",
         lambda: {"name": "Linux Lab", "capacity": 28},
     )
 
@@ -51,8 +51,8 @@ def test_add_lab_rejects_duplicate_name(monkeypatch, capsys):
     add_lab_to_config(session)
 
     monkeypatch.setattr(
-        commands,
-        "_prompt_lab_fields",
+        commands.labs,
+        "prompt_lab_fields",
         lambda: {"name": "Linux Lab", "capacity": 28},
     )
 
@@ -70,8 +70,8 @@ def test_modify_lab_replaces_existing_lab(monkeypatch, capsys):
     inputs = iter(["Linux Lab"])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
     monkeypatch.setattr(
-        commands,
-        "_prompt_lab_fields",
+        commands.labs,
+        "prompt_lab_fields",
         lambda: {"name": "Updated Linux Lab", "capacity": 35},
     )
 
@@ -132,7 +132,7 @@ def test_prompt_lab_fields_retries_after_bad_input(monkeypatch):
     inputs = iter(["", "Linux Lab", "zero", "0", "-5", "28", "", ""])
     monkeypatch.setattr("builtins.input", lambda prompt="": next(inputs))
 
-    fields = commands._prompt_lab_fields()
+    fields = commands.labs.prompt_lab_fields()
 
     assert fields["name"] == "Linux Lab"
     assert fields["capacity"] == 28
@@ -160,8 +160,8 @@ def test_modify_lab_rejects_duplicate_name(monkeypatch, capsys):
 
     monkeypatch.setattr("builtins.input", lambda prompt="": "Linux Lab")
     monkeypatch.setattr(
-        commands,
-        "_prompt_lab_fields",
+        commands.labs,
+        "prompt_lab_fields",
         lambda: {"name": "Mac Lab", "capacity": 40},
     )
 

@@ -30,8 +30,8 @@ def test_add_room_adds_new_room(monkeypatch, capsys):
     session = make_session()
 
     monkeypatch.setattr(
-        commands,
-        "_prompt_room_fields",
+        commands.rooms,
+        "prompt_room_fields",
         lambda: {"name": "Roddy 136", "capacity": 28},
     )
 
@@ -53,8 +53,8 @@ def test_add_room_rejects_duplicate_name(monkeypatch, capsys):
     session = make_session()
 
     monkeypatch.setattr(
-        commands,
-        "_prompt_room_fields",
+        commands.rooms,
+        "prompt_room_fields",
         lambda: {"name": "Placeholder Room", "capacity": 30},
     )
 
@@ -70,8 +70,8 @@ def test_modify_room_replaces_existing_room(monkeypatch, capsys):
 
     monkeypatch.setattr("builtins.input", lambda prompt="": "Placeholder Room")
     monkeypatch.setattr(
-        commands,
-        "_prompt_room_fields",
+        commands.rooms,
+        "prompt_room_fields",
         lambda: {"name": "Placeholder Room", "capacity": 35},
     )
 
@@ -105,8 +105,8 @@ def test_modify_room_rejects_duplicate_name(monkeypatch, capsys):
 
     monkeypatch.setattr("builtins.input", lambda prompt="": "Placeholder Room")
     monkeypatch.setattr(
-        commands,
-        "_prompt_room_fields",
+        commands.rooms,
+        "prompt_room_fields",
         lambda: {"name": "Roddy 136", "capacity": 35},
     )
 

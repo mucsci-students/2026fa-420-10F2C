@@ -85,8 +85,8 @@ class FakeCombinedConfig:
 @pytest.fixture(autouse=True)
 def patch_library_types(monkeypatch):
     """Replace scheduler-library types with controlled test doubles."""
-    monkeypatch.setattr(commands, "Meeting", FakeMeeting)
-    monkeypatch.setattr(commands, "ClassPattern", FakeClassPattern)
+    monkeypatch.setattr(commands.meetings, "Meeting", FakeMeeting)
+    monkeypatch.setattr(commands.patterns, "ClassPattern", FakeClassPattern)
     monkeypatch.setattr(crud, "ValidationError", FakeValidationError)
 
 
