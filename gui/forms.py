@@ -452,7 +452,7 @@ def availability_to_text(times):
 class _SpaceForm(forms.Form):
     name = forms.CharField(
         label="Name",
-        help_text="Must be unique. It can only be changed while no course or faculty member uses it.",
+        help_text="Must be unique. If courses or faculty preferences use it, renaming asks you to confirm and then updates them too.",
     )
     capacity = forms.IntegerField(
         label="Capacity", min_value=1, help_text="Number of seats (a whole number)."
@@ -508,7 +508,7 @@ class FacultyForm(forms.Form):
 
     name = forms.CharField(
         label="Name",
-        help_text="Must be unique. It can only be changed while no course lists this faculty member.",
+        help_text="Must be unique. If courses list this person, renaming asks you to confirm and then updates them too.",
     )
     minimum_credits = forms.IntegerField(
         label="Minimum credits",
