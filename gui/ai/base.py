@@ -1,9 +1,9 @@
 """
 Pieces shared by every file of AI tools (Sprint 3 Section 4).
 
-gui/ai/tools.py has the read tools and the add tools; gui/ai/changes.py has the update and
-delete tools. Both build their tools from the same few things, which live here so neither file
-has to import the other:
+The tool files (lookups.py, adds.py, updates.py, timing_updates.py, deletes.py and the others)
+build their tools from the same few things, which live here so they do not have to import each
+other:
 
     ToolResult / AiTool   what a tool call reports, and how a tool is described
     find_name()           finds the item the user meant ("136" -> "Roddy 136"), asking when two fit

@@ -30,7 +30,8 @@ from gui import session_store
 from gui.ai import clarify, service
 from gui.ai import locks as ai_locks
 from gui.ai.prompt import BASE_PROMPT, CAPABILITIES
-from gui.ai.tools import TOOLS_BY_NAME, ToolBox
+from gui.ai.toolbox import ToolBox
+from gui.ai.tools import TOOLS_BY_NAME
 from gui.controllers import schedule_controller
 
 ROOT = Path(__file__).resolve().parent.parent

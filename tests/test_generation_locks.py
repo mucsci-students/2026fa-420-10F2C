@@ -23,7 +23,7 @@ from app.schedule_io import Assignment, MeetingTime
 from app.schedule_ops import GenerationOutcome, GenerationResult
 from app.session import Session
 from gui import session_store
-from gui.ai.tools import ToolBox
+from gui.ai.toolbox import ToolBox
 from gui.controllers import schedule_controller as ctrl
 
 EXAMPLE = (

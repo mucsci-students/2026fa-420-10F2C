@@ -15,7 +15,7 @@ later.
 
     PendingAction (Command)         what every waiting action offers: execute(request), and the
                                     sentences it uses when it can no longer run
-    PendingDelete, PendingGeneration (concrete Commands, in gui/ai/changes.py and gui/ai/generation.py)
+    PendingDelete, PendingGeneration (concrete Commands, in gui/ai/deletes.py and gui/ai/generation.py)
                                     each holds what it needs to run, and calls its receiver: the delete
                                     controllers, and schedule_controller.start_generation
     stage / confirm / take / forget (the invoker's side, below)

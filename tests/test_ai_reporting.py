@@ -17,8 +17,9 @@ import pytest
 
 from gui import session_store
 from gui.ai import service
-from gui.ai.base import AiTool
-from gui.ai.tools import TOOLS, NameArgs, ToolBox
+from gui.ai.base import AiTool, NameArgs
+from gui.ai.toolbox import ToolBox
+from gui.ai.tools import TOOLS
 from gui.controllers import rooms
 
 

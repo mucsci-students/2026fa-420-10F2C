@@ -1,6 +1,6 @@
 """
 Tests for the Command pattern behind "describe first, confirm in the next message"
-(gui/ai/pending.py, with PendingDelete in gui/ai/changes.py and PendingGeneration in
+(gui/ai/pending.py, with PendingDelete in gui/ai/deletes.py and PendingGeneration in
 gui/ai/generation.py).
 
 They use plain stand-ins for the session and the request, so no Django, solver or AI is involved. The
@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gui.ai import changes, generation, pending
+from gui.ai import deletes, generation, pending, updates
 from gui.ai.base import NoArgs
 from gui.ai.clarify import Waiting
 from gui.ai.state import forget_waiting, state_for
@@ -227,39 +227,40 @@ def test_the_checks_run_in_order_same_request_then_blocked_then_expired_then_sta
 # ---------------------------------------------------------------------- #
 @pytest.fixture
 def config_session(monkeypatch):
-    """A session stand-in that both tool modules read, with a configuration version of 3."""
+    """A session stand-in that the tool modules read, with a configuration version of 3."""
     session = SimpleNamespace(
         config=object(),
         history=SimpleNamespace(version=3),
         locks=None,
         generation_job=None,
     )
-    monkeypatch.setattr(changes, "get_session", lambda request: session)
+    monkeypatch.setattr(deletes, "get_session", lambda request: session)
+    monkeypatch.setattr(updates, "get_session", lambda request: session)
     monkeypatch.setattr(generation, "get_session", lambda request: session)
     return session
 
 
 def staged_delete(session, version=3, run=None, token="earlier"):
-    command = changes.PendingDelete(
+    command = deletes.PendingDelete(
         "room 'Roddy 136'",
         token,
-        changes._now(),
+        deletes._now(),
         version,
         "Deleted room 'Roddy 136'.",
         run or (lambda request: ["Also removed it from 2 courses."]),
     )
-    pending.stage(session, changes.DELETE_SLOT, command)
+    pending.stage(session, deletes.DELETE_SLOT, command)
     return command
 
 
 def test_a_described_delete_runs_when_confirmed_later(config_session):
     ran = []
     staged_delete(config_session, run=lambda request: ran.append(request) or ["a note"])
-    message = changes.confirm_delete(Request(), NoArgs())
+    message = deletes.confirm_delete(Request(), NoArgs())
     assert message.startswith("Deleted room 'Roddy 136'.")
-    assert "a note" in message and changes.UNDO_HINT in message
+    assert "a note" in message and deletes.UNDO_HINT in message
     assert len(ran) == 1
-    assert pending.current(config_session, changes.DELETE_SLOT) is None
+    assert pending.current(config_session, deletes.DELETE_SLOT) is None
 
 
 def test_confirming_a_delete_in_the_same_message_changes_nothing(config_session):
@@ -271,47 +272,47 @@ def test_confirming_a_delete_in_the_same_message_changes_nothing(config_session)
         run=lambda req: ran.append(req) or [],
     )
     with pytest.raises(ControllerError) as error:
-        changes.confirm_delete(request, NoArgs())
+        deletes.confirm_delete(request, NoArgs())
     assert "separate message" in error.value.message and "Nothing was deleted" in (
         error.value.message
     )
     assert ran == []
-    assert pending.current(config_session, changes.DELETE_SLOT) is not None
+    assert pending.current(config_session, deletes.DELETE_SLOT) is not None
 
 
 def test_a_delete_is_refused_when_the_configuration_changed_since(config_session):
     ran = []
     staged_delete(config_session, version=2, run=lambda req: ran.append(req) or [])
     with pytest.raises(ControllerError) as error:
-        changes.confirm_delete(Request(), NoArgs())
+        deletes.confirm_delete(Request(), NoArgs())
     assert "changed after I described deleting room 'Roddy 136'" in error.value.message
     assert ran == []
-    assert pending.current(config_session, changes.DELETE_SLOT) is None
+    assert pending.current(config_session, deletes.DELETE_SLOT) is None
 
 
 def test_a_delete_described_too_long_ago_is_refused(config_session, monkeypatch):
     staged_delete(config_session)
     monkeypatch.setattr(
-        changes, "_now", lambda: changes.time.monotonic() + changes.PENDING_SECONDS + 5
+        deletes, "_now", lambda: deletes.time.monotonic() + deletes.PENDING_SECONDS + 5
     )
     with pytest.raises(ControllerError) as error:
-        changes.confirm_delete(Request(), NoArgs())
+        deletes.confirm_delete(Request(), NoArgs())
     assert "described too long ago" in error.value.message
 
 
 def test_confirming_a_delete_with_nothing_waiting_says_so(config_session):
     with pytest.raises(ControllerError) as error:
-        changes.confirm_delete(Request(), NoArgs())
+        deletes.confirm_delete(Request(), NoArgs())
     assert "nothing waiting to be deleted" in error.value.message.lower()
 
 
 def test_cancelling_a_delete_forgets_it(config_session):
     staged_delete(config_session)
-    assert changes.cancel_delete(Request(), NoArgs()) == (
+    assert deletes.cancel_delete(Request(), NoArgs()) == (
         "Cancelled. Room 'Roddy 136' was not deleted."
     )
-    assert pending.current(config_session, changes.DELETE_SLOT) is None
-    assert changes.cancel_delete(Request(), NoArgs()) == (
+    assert pending.current(config_session, deletes.DELETE_SLOT) is None
+    assert deletes.cancel_delete(Request(), NoArgs()) == (
         "Nothing was waiting to be deleted."
     )
 
@@ -329,7 +330,7 @@ def staged_plan(session, token="earlier"):
         config=session.config,
         locks_version=0,
     )
-    pending.stage(session, generation.PLAN_SLOT, plan, replaces=(changes.DELETE_SLOT,))
+    pending.stage(session, generation.PLAN_SLOT, plan, replaces=(deletes.DELETE_SLOT,))
     return plan
 
 
@@ -383,7 +384,7 @@ def test_a_waiting_delete_blocks_generation_and_is_left_untouched(
     assert "A delete is waiting for your answer too" in error.value.message
     assert solver == []
     assert pending.current(config_session, generation.PLAN_SLOT) is plan
-    assert pending.current(config_session, changes.DELETE_SLOT) is delete
+    assert pending.current(config_session, deletes.DELETE_SLOT) is delete
 
 
 def test_reviewing_the_settings_drops_a_described_delete(config_session):
@@ -391,7 +392,7 @@ def test_reviewing_the_settings_drops_a_described_delete(config_session):
     staged_plan(
         config_session
     )  # stage() with replaces=(the delete slot,), like prepare does
-    assert pending.current(config_session, changes.DELETE_SLOT) is None
+    assert pending.current(config_session, deletes.DELETE_SLOT) is None
     assert pending.current(config_session, generation.PLAN_SLOT) is not None
 
 
@@ -484,12 +485,12 @@ def test_a_new_chat_forgets_everything_that_was_waiting(config_session):
     state_for(config_session).waiting = Waiting("add_room", {}, (), 0.0)
     forget_waiting(config_session)
     assert pending.current(config_session, generation.PLAN_SLOT) is None
-    assert pending.current(config_session, changes.DELETE_SLOT) is None
+    assert pending.current(config_session, deletes.DELETE_SLOT) is None
     assert state_for(config_session).waiting is None
 
 
 def test_both_commands_are_pending_actions():
-    assert issubclass(changes.PendingDelete, pending.PendingAction)
+    assert issubclass(deletes.PendingDelete, pending.PendingAction)
     assert issubclass(generation.PendingGeneration, pending.PendingAction)
 
 

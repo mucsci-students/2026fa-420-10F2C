@@ -2,7 +2,7 @@
 What the assistant keeps between messages for one browser session, in one typed place.
 
     state = state_for(session)
-    state.pending_delete     a described delete waiting for "confirm"          (gui/ai/changes.py)
+    state.pending_delete     a described delete waiting for "confirm"          (gui/ai/deletes.py)
     state.generation_plan    reviewed generation settings waiting for "go ahead" (gui/ai/generation.py)
     state.waiting            a request waiting for missing details              (gui/ai/clarify.py)
     state.chats              the saved chats                                    (gui/ai/chats.py)

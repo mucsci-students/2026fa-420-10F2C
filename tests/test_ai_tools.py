@@ -15,8 +15,10 @@ from scheduler.config import TimeBlock
 from app.crud import apply_edit
 from gui import session_store
 from gui.ai import service
+from gui.ai.base import NO_CONFIG_MESSAGE, find_name
 from gui.ai.prompt import AREAS, CAPABILITIES
-from gui.ai.tools import NO_CONFIG_MESSAGE, TOOLS, TOOLS_BY_NAME, ToolBox, find_name
+from gui.ai.toolbox import ToolBox
+from gui.ai.tools import TOOLS, TOOLS_BY_NAME
 from gui.controllers import rooms
 from gui.controllers.errors import ControllerError
 

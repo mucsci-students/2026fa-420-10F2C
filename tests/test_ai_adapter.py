@@ -15,7 +15,7 @@ from gui import session_store
 from gui.ai import runner as runner_module
 from gui.ai.base import ToolResult
 from gui.ai.runner import LangChainRunner, Runner, load_api_key
-from gui.ai.tools import ToolBox
+from gui.ai.toolbox import ToolBox
 
 
 class FakeRequest:
