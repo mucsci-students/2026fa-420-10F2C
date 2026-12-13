@@ -1,0 +1,12 @@
+# Codecov shows the Model and the Controllers as separate components, so each
+# coverage figure can be read on its own (the CI job enforces 90% on the Model).
+component_management:
+  individual_components:
+    - component_id: model
+      name: Model
+      paths:
+        - app/**
+    - component_id: controllers
+      name: Controllers
+      paths:
+        - gui/controllers/**

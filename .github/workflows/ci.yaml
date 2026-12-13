@@ -22,6 +22,10 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ty check
       - run: uv run pytest --cov --cov-report=xml
+      - name: Model coverage (at least 90%)
+        run: uv run coverage report --include="app/*" --fail-under=90
+      - name: Controller coverage
+        run: uv run coverage report --include="gui/controllers/*"
       - uses: codecov/codecov-action@v5
         if: matrix.os == 'ubuntu-latest'
         with:
