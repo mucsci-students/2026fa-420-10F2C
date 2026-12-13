@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from app.schedule_io import Assignment
+from app.schedule_io import Assignment, clock_minutes
 from app.schedule_view import (
     Grouping,
     MeetingBlock,
@@ -150,12 +150,6 @@ class Lane:
 # ---------------------------------------------------------------------- #
 #  Times as text
 # ---------------------------------------------------------------------- #
-def clock_minutes(value: str) -> int:
-    """Convert a validated 24-hour clock string into minutes after midnight."""
-    hour, minute = value.split(":", 1)
-    return int(hour) * MINUTES_PER_HOUR + int(minute)
-
-
 def clock_text(value: str, time_format: str = TIME_FORMAT_24) -> str:
     """A clock time as shown on screen: 13:05 stays 13:05 in 24-hour, becomes 1:05 PM in 12-hour."""
     if time_format != TIME_FORMAT_12:

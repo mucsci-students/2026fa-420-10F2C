@@ -31,7 +31,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from app.schedule_io import DAY_NAMES, Assignment, MeetingTime
+from app.schedule_io import DAY_NAMES, Assignment, MeetingTime, clock_minutes
 
 
 @dataclass(frozen=True)
@@ -238,13 +238,8 @@ def _overlap(left: MeetingTime, right: MeetingTime) -> tuple[str, str] | None:
     """The overlapping window of two meetings on the same day, or None."""
     if left.day != right.day:
         return None
-    start = max(left.start, right.start, key=_minutes)
-    end = min(left.end, right.end, key=_minutes)
-    if _minutes(start) < _minutes(end):
+    start = max(left.start, right.start, key=clock_minutes)
+    end = min(left.end, right.end, key=clock_minutes)
+    if clock_minutes(start) < clock_minutes(end):
         return start, end
     return None
-
-
-def _minutes(clock: str) -> int:
-    hours, minutes = clock.split(":")
-    return int(hours) * 60 + int(minutes)

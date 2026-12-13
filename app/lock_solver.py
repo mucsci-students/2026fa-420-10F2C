@@ -36,7 +36,13 @@ from typing import Any
 
 import z3
 
-from app.schedule_io import DAYS, Assignment, MeetingTime, to_assignments
+from app.schedule_io import (
+    DAYS,
+    Assignment,
+    MeetingTime,
+    clock_minutes,
+    to_assignments,
+)
 
 # One meeting as (day 1-5, start in minutes, duration in minutes, is_lab); a
 # placement's meetings are the sorted tuple of them, so order never matters.
@@ -66,7 +72,7 @@ def meetings_key(meetings: Iterable[MeetingTime]) -> TimesKey:
     """The meetings of one section in a form that can be compared."""
     return tuple(
         sorted(
-            (DAYS.index(m.day) + 1, _minutes(m.start), m.duration, m.lab)
+            (DAYS.index(m.day) + 1, clock_minutes(m.start), m.duration, m.lab)
             for m in meetings
         )
     )
@@ -194,8 +200,3 @@ def _plan_one(
             ]
             rules.append(options[0] if len(options) == 1 else z3.Or(*options))
     return rules, problems
-
-
-def _minutes(clock: str) -> int:
-    hours, minutes = clock.split(":")
-    return int(hours) * 60 + int(minutes)
