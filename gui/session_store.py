@@ -1,5 +1,5 @@
 """
-Option B session storage.
+Per-browser session storage: one app.session.Session for each browser.
 
 Django's own session framework (SESSION_ENGINE = signed_cookies, see
 config/settings.py) needs no database. The actual mutable state -- one
@@ -28,12 +28,12 @@ from pathlib import Path
 
 from app.session import ConfigError, Session
 
-# TEMPORARY development convenience: until the Configuration Editor can
-# create or load a configuration (gui/controllers/config_controller.py is
-# still a stub), start every new browser session with the same example
-# dataset the CLI shell auto-loads, so the editing pages have data to work
-# with. Set to False (or delete) once New/Load exist. Pages still handle the
-# "no configuration loaded" state (Section 19) either way.
+# Every new browser session starts with the shipped example configuration
+# (the same one the CLI shell loads), so a first visit has data to look at and
+# the demo can start straight away. It is offered as a saved choice named
+# config_example.json but has no path, so Save always downloads a copy and never
+# writes over the example. Tests set this to False to start with nothing open;
+# every page handles "no configuration loaded" (Section 19) either way.
 AUTO_LOAD_EXAMPLE = True
 EXAMPLE_CONFIG_PATH = (
     Path(__file__).resolve().parent.parent / "app" / "examples" / "config_example.json"

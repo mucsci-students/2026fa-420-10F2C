@@ -1,35 +1,25 @@
-# ----------------------------------------------------------------------------------------------------------------------- #
-#   app/crud.py                                                                                                           #
-#                                                                                                                         #
-#   Backbone piece #2: every add/modify/delete across every entity type            #
-#   (faculty, course, room, lab, timeslot, pattern, meeting, global settings)      #
-#   needs the SAME shape: mutate, validate the whole config, and roll back        #
-#   to the previous state on failure -- without losing the user's typed          #
-#   input or crashing the shell.                                                                                         #
-#                                                                                                                         #
-#   The scheduler library already provides this via CombinedConfig.edit_mode()    #
-#   -- confirmed via `help(CombinedConfig.edit_mode)`:                            #
-#                                                                                 #
-#     "Returns: A context manager that yields a deep, independently editable      #
-#      copy of this model... When the context exits normally, the copy is        #
-#      reconstructed through the concrete model class to run all Pydantic        #
-#      validation. Only a successfully validated state is copied back to the     #
-#      original object."                                                        #
-#                                                                                 #
-#   CRITICAL: edit_mode() yields a COPY, not self. You must mutate the yielded    #
-#   object (`with config.edit_mode() as draft:` ... `mutate_fn(draft)`), NOT      #
-#   the original `config`. Mutating `config` directly inside the `with` block    #
-#   appears to work (no error, changes visible immediately) but gets silently    #
-#   discarded when the untouched, re-validated draft is copied back over your    #
-#   original on exit. This bit us for real: `faculty add` printed "Faculty       #
-#   added." with no error, but the new record was gone by the next command.      #
-#                                                                                 #
-#   Satisfies:                                                                                                          #
-#     Req #6 (validate the COMPLETE configuration, not just one field)            #
-#     Req #4 / Req #6 (previous valid in-memory config stays intact on failure)   #
-#     Req #7 (deletion needs a place to plug in a reference check before the      #
-#             mutation runs -- see check_no_references below)                     #
-# ----------------------------------------------------------------------------------------------------------------------- #
+"""
+Safe configuration edits: change a copy, validate the whole configuration,
+and keep the result only if the library accepts it.
+
+Model layer: no Django imports. Every add, change and delete in both
+interfaces (the CLI commands and the GUI controllers, and through them the AI
+tools) goes through apply_edit(), usually via
+app.commands.common.apply_session_edit(), which also records undo history.
+
+apply_edit() is a thin wrapper over the library's CombinedConfig.edit_mode().
+edit_mode() yields a deep COPY; when the block ends it rebuilds that copy
+through the model class, which re-runs every validation rule, and only then
+copies it back onto the original. So:
+
+  * the edit function must change the draft it is given, never the original
+    config (changes to the original inside the block are silently lost), and
+  * a rejected edit leaves the original exactly as it was, and is reported as
+    ValidationFailure with the configuration area that was being edited.
+
+check_no_references() gives the CLI's delete commands one shared refusal for
+"this is still used elsewhere".
+"""
 
 from __future__ import annotations
 
