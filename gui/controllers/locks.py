@@ -30,6 +30,9 @@ from dataclasses import dataclass
 
 from app.locks import Lock, LockSet, find_conflicts
 from app.schedule_io import Assignment
+from app.schedule_view import NO_LOCATION_LABEL
+from gui.calendar_layout import range_text
+from gui.constants import DAY_NAMES
 from gui.controllers import schedule_controller
 from gui.controllers.errors import ControllerError
 from gui.session_store import get_session
@@ -129,6 +132,28 @@ def faculty_groups(
             )
         )
     return groups
+
+
+# ---------------------------------------------------------------------- #
+#  How a section is written in the lock lists (pages and assistant alike)
+# ---------------------------------------------------------------------- #
+def when_text(
+    assignment: Assignment, time_format: str, none: str = "No meeting times"
+) -> str:
+    """'Mon 09:00-09:50, Wed 09:00-09:50' for a section, or `none` when it never meets."""
+    if not assignment.meetings:
+        return none
+    return ", ".join(
+        f"{DAY_NAMES.get(meeting.day, meeting.day)[:3]} "
+        f"{range_text(meeting.start, meeting.end, time_format)}"
+        for meeting in assignment.meetings
+    )
+
+
+def where_text(assignment: Assignment) -> str:
+    """The section's room and lab, or the "no room" label."""
+    places = [place for place in (assignment.room, assignment.lab) if place]
+    return ", ".join(places) if places else NO_LOCATION_LABEL
 
 
 # ---------------------------------------------------------------------- #

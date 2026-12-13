@@ -32,7 +32,7 @@ Rules every one of them follows
   * Every reply is the application's own words (the tools are "final"), except list_schedule_sections,
     which only the AI reads.
 
-The page behind the chat is redrawn after a lock change: gui/ai/tools.py notices that the lock list's
+The page behind the chat is redrawn after a lock change: the ToolBox notices that the lock list's
 version moved and sets ToolResult.locks_changed, which gui/ai/service.py turns into a refresh.
 """
 
@@ -46,10 +46,17 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.locks import Lock
 from app.schedule_io import Assignment
-from app.schedule_view import NO_FACULTY_LABEL, NO_LOCATION_LABEL
-from gui.ai.base import AiTool, AmbiguousName, NoArgs, Outcome, find_name, suggest
-from gui.calendar_layout import range_text
-from gui.constants import DAY_NAMES, TIME_FORMAT_24, TIME_FORMAT_OPTIONS
+from app.schedule_view import NO_FACULTY_LABEL
+from gui.ai.base import (
+    AiTool,
+    AmbiguousName,
+    NoArgs,
+    Outcome,
+    _plural,
+    find_name,
+    suggest,
+)
+from gui.constants import TIME_FORMAT_24, TIME_FORMAT_OPTIONS
 from gui.controllers import locks as lock_controller
 from gui.controllers import schedule_controller
 from gui.controllers.errors import ControllerError
@@ -136,10 +143,6 @@ def _or(items: Sequence[str]) -> str:
     return f"{', '.join(items[:-1])} or {items[-1]}"
 
 
-def _plural(count: int, noun: str) -> str:
-    return f"{count} {noun}{'' if count == 1 else 's'}"
-
-
 def _few(names: Sequence[str]) -> str:
     shown = ", ".join(names[:MAX_LISTED])
     extra = len(names) - MAX_LISTED
@@ -153,26 +156,12 @@ def _time_format(request) -> str:
     return saved if saved in TIME_FORMAT_OPTIONS else TIME_FORMAT_24
 
 
-def _when(assignment: Assignment, time_format: str) -> str:
-    if not assignment.meetings:
-        return "no meeting times"
-    return ", ".join(
-        f"{DAY_NAMES.get(meeting.day, meeting.day)[:3]} "
-        f"{range_text(meeting.start, meeting.end, time_format)}"
-        for meeting in assignment.meetings
-    )
-
-
-def _where(assignment: Assignment) -> str:
-    places = [place for place in (assignment.room, assignment.lab) if place]
-    return ", ".join(places) if places else NO_LOCATION_LABEL
-
-
 def _describe(assignment: Assignment, time_format: str) -> str:
     """One section the way the Schedule Generator's table shows it: section, instructor, place, times."""
     return (
         f"{assignment.course}: {assignment.faculty or NO_FACULTY_LABEL}, "
-        f"{_where(assignment)}, {_when(assignment, time_format)}"
+        f"{lock_controller.where_text(assignment)}, "
+        f"{lock_controller.when_text(assignment, time_format, none='no meeting times')}"
     )
 
 
