@@ -414,6 +414,34 @@
         return text + " (" + Math.floor((status.elapsed || 0) / 5) * 5 + "s)";
     }
 
+    // While a run is going, the "Working on it…" line turns into the same bar the Schedule Generator shows:
+    // it fills with the share of schedules found so far, and stays indeterminate until the first one is
+    // found or when there is no limit (the solver can't say how far along a search is).
+    function showProgress(thinking, status) {
+        var line = thinking.querySelector(".chat-progress__text");
+        var bar = thinking.querySelector("progress");
+        if (!line || !bar) {
+            thinking.textContent = "";
+            line = document.createElement("span");
+            line.className = "chat-progress__text";
+            bar = document.createElement("progress");
+            bar.className = "progress-bar chat-progress__bar";
+            bar.max = 100;
+            bar.setAttribute("aria-label", "Schedule generation progress");
+            thinking.appendChild(line);
+            thinking.appendChild(bar);
+        }
+        var text = describeProgress(status);
+        if (line.textContent !== text) {
+            line.textContent = text;
+        }
+        if (typeof status.percent === "number" && status.found) {
+            bar.value = status.percent;
+        } else {
+            bar.removeAttribute("value");
+        }
+    }
+
     function startProgress(thinking) {
         stopProgress();
         if (!statusUrl || typeof window.fetch !== "function") {
@@ -428,10 +456,7 @@
                     if (progressTimer === null || !status || status.state !== "running") {
                         return;   // nothing is generating (an ordinary request): keep "Working on it…"
                     }
-                    var text = describeProgress(status);
-                    if (thinking.textContent !== text) {
-                        thinking.textContent = text;
-                    }
+                    showProgress(thinking, status);
                 })
                 .catch(function () {
                     // Progress is a courtesy; the request itself still ends with a clear answer.
