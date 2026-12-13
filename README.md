@@ -10,6 +10,11 @@ The Sprint 1 command-line shell is still included and shares the same model code
 
 ## Contents
 
+This README is both the user guide and the developer guide.
+
+**User guide:** how to install, start and use the application. Start with *Install and start*, then follow the
+*Representative workflow* for a tour of every mode.
+
 - [Install and start](#install-and-start)
 - [The three modes](#the-three-modes)
 - [Representative workflow](#representative-workflow)
@@ -19,9 +24,12 @@ The Sprint 1 command-line shell is still included and shares the same model code
 - [Locking sections (selective regeneration)](#locking-sections-selective-regeneration)
 - [AI Assistant](#ai-assistant)
 - [Behavior shared by every page](#behavior-shared-by-every-page)
+- [Command-line shell (Sprint 1)](#command-line-shell-sprint-1)
+
+**Developer guide:** how the code is organized, how to build it and how to run the checks.
+
 - [Architecture (MVC)](#architecture-mvc)
 - [Running the tests](#running-the-tests)
-- [Command-line shell (Sprint 1)](#command-line-shell-sprint-1)
 - [Developer reference](#developer-reference)
 
 ## Install and start
