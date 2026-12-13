@@ -37,9 +37,9 @@ from scheduler.config import LabConfig, ValidationError
 
 from app.commands.common import VALID_DAYS, apply_session_edit, field_value
 from app.crud import ValidationFailure
-from app.session import ConfigError
 from gui.constants import DAY_NAMES
 from gui.controllers import dependencies as deps
+from gui.controllers.common import require_config
 from gui.controllers.errors import (
     ControllerError,
     FieldError,
@@ -55,12 +55,7 @@ LAB_FIELDS = ("name", "capacity", "features", "times")
 #  Helpers
 # ---------------------------------------------------------------------- #
 def _require_config(session):
-    try:
-        return session.require_config()
-    except ConfigError as error:
-        raise ControllerError(
-            "No configuration is loaded. Create or load one before editing labs."
-        ) from error
+    return require_config(session, "editing labs")
 
 
 def _find_lab(config, name):
