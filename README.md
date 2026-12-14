@@ -929,6 +929,12 @@ Coverage is line coverage and measures two parts of the code (the list is in `py
 
 **Unit and integration tests.** Unit tests check one module at a time, with small stand-ins where needed: for example `test_history.py`, `test_memento.py`, `test_locks.py`, `test_lock_solver.py`, `test_schedule_io.py`, `test_schedule_view.py`, `test_schedule_export_data.py`, `test_crud_*.py` and `test_lock_controller.py`. Integration tests run whole workflows: `test_gui_*` send real requests through Django's test client (pages, forms, controllers and the model together), `test_ai_chat.py`, `test_ai_chats.py` and `test_ai_generation.py` send chat requests through the assistant's endpoint with a fake AI model, `test_ai_langchain.py` runs the LangChain agent against a mocked OpenAI endpoint, and `test_locks_real_solver.py` generates schedules with the real Z3 solver.
 
+**Test-driven development.** The team agreed to test-driven development during Sprint 3, shortly after it was covered in class, and has followed it since. In practice:
+
+- A bug fix starts with a test that reproduces the bug and fails on the old code; the fix is done when that test passes. For example, `test_override_beats_the_configured_limit` in `tests/test_generation_progress.py` failed until the one-run generation limit was fixed (PR #192).
+- A new feature comes with tests for its acceptance criteria in the same pull request, and the pull request template's **Testing** section lists the tests and checks that were run. Of the 63 merged pull requests that changed code in `app/` or `gui/`, 55 also changed `tests/`.
+- `develop`'s branch rules block a merge until CI passes on Ubuntu, macOS and Windows (lint, format, type check, every test, and Model coverage of at least 90%) and another team member approves the pull request.
+
 The tests live in `tests/`: `test_crud_*` and `test_schedule_*` cover the model and CLI layer, `test_gui_*` cover the controllers and pages through Django's test client, `test_lock*`, `test_locks*`, `test_session_locks.py` and `test_generation_locks.py` cover locking (`test_locks_real_solver.py` runs the real solver), and `test_ai_*` cover the assistant with a fake AI.
 
 ## Known limitations
